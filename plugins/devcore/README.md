@@ -33,18 +33,19 @@ verification command). Tool output is capped at 20 000 chars.
 
 ## Status & activation
 
-**Wired into all three installers** (`install.py`, `install.sh`, `install.ps1`),
-**local mode only**: `--global` skips the plugin with a notice, because the plugin
+**Wired into every installer** (`install.mjs` primary; `install.py`, `install.sh`,
+`install.ps1` fallbacks), **local mode only**: `--global` skips the plugin with a notice, because the plugin
 resolves `.devcore/scripts/track.mts` from its load location
 (`ctx.location.directory`). `verify.sh §4h` + cross-file consistency checks lock
 the wiring and the safety markers (argv-array spawn, role gates, `--`-shape
 rejection, no `any`, clean security scan). `install.json` records a `plugins` key.
 
 After installing — or after manually copying `index.ts` to
-`<project>/.opencode/plugins/devcore.ts` — run `opencode service restart`: the
-background service does **not** evaluate plugin files added after startup
-(verified 2026-12-19 on v2.6.4); a restart (or `opencode run --standalone`)
-loads them. Agent instructions (DevCore, Tester) prefer the typed tools; the
+`<project>/.opencode/plugins/devcore.ts` — run `opencode service restart`.
+A freshly added plugin file is **not** reliably evaluated by a running service
+on its own (observed 2026-12-19 on v2.6.4: the file loaded only after the
+installer's `opencode.json` rewrite triggered a config reload; a restart is the
+deterministic path — or `opencode run --standalone` for a private server). Agent instructions (DevCore, Tester) prefer the typed tools; the
 allowlisted shell commands remain the fallback.
 
 ## Compatibility evidence (OpenCode v2.6.4, 2026-12-19)

@@ -6,6 +6,12 @@
 
 ## Unreleased
 
+### Node.js installer — primary path
+
+- `install.mjs`: pure Node ESM installer (zero runtime dependencies) with the same behavior as `install.py` — bundle detection, backups, legacy cleanup, model overrides, manifest (with `plugins` key), `opencode.json` merge, and local-only plugin wiring. `install.py` / `install.sh` / `install.ps1` remain fallbacks; `install.bat` now prefers Node.
+- README: quick-start switched to `node /tmp/dc-install.mjs`; new **One-Prompt Install** section — a copy-paste prompt that makes OpenCode install, configure, and verify DevCore itself (Node ships with OpenCode — no Python).
+- `verify.sh` §1 syntax-checks `install.mjs` and §2b runs it against temp projects (files + manifest + plugin present; `--global` skips the plugin with a notice); consistency guards cover `install.mjs`.
+
 ### V2 plugin runtime adapter (experimental skeleton)
 
 - `plugins/devcore/index.ts`: typed `devcore_assign` / `devcore_finish` / `devcore_retry` / `devcore_status` tools wrapping `.devcore/scripts/track.mts` — arguments validated (JSON schema + runtime guards that reject `--`-shaped values), tracker spawned as an argv array (no shell, no interpolation), mutation tools role-gated by the calling agent identity (`context.agent`, fail-closed), caller recorded as evidence actor (`DEVCORE_ACTOR`). The evidence chain stays in `track.mts` (ground rule #3).

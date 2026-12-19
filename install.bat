@@ -1,12 +1,20 @@
 @echo off
 REM DevCore installer - Windows (CMD)
-REM Python varsa install.py, yoksa PowerShell fallback (Python gerekmez).
+REM Node varsa install.mjs (onerilen - OpenCode Node ile gelir), yoksa Python,
+REM yoksa PowerShell fallback.
 
 setlocal
 
 set "BUNDLE_DIR=%~dp0"
 echo DevCore installation starting - target: %CD%
 echo Source package: %BUNDLE_DIR%
+
+REM Node is the primary path: OpenCode ships with Node, no Python needed.
+where node >nul 2>nul
+if %errorlevel%==0 (
+    node "%BUNDLE_DIR%install.mjs" %*
+    exit /b %errorlevel%
+)
 
 REM Prefer the `py` launcher: a bare `python` on Windows can be the Microsoft
 REM Store alias stub, which exists but cannot actually run scripts.

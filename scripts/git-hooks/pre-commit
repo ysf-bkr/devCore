@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# DeveloperCore pre-commit hook — runs the full verification suite (syntax,
-# installs, tracker gates, security scan gates, cross-file consistency gate)
-# before every commit. Bypass (emergency only): git commit --no-verify
+# DevCore pre-commit hook — runs the full verification suite (syntax,
+# installs, tracker gates, security scan gates, plugin gates, cross-file
+# consistency gate) before every commit. Bypass (emergency only): git commit --no-verify
 #
 # Activate in a clone with:
 #   git config core.hooksPath scripts/git-hooks
 set -u
 REPO_ROOT="$(git rev-parse --show-toplevel)"
-if [ -f "$REPO_ROOT/scripts/verify.sh" ]; then
-  echo "pre-commit: running scripts/verify.sh ..."
-  if ! bash "$REPO_ROOT/scripts/verify.sh"; then
+if [ -f "$REPO_ROOT/verify.sh" ]; then
+  echo "pre-commit: running verify.sh ..."
+  if ! bash "$REPO_ROOT/verify.sh"; then
     echo ""
     echo "pre-commit: VERIFICATION FAILED — commit blocked."
     echo "Fix the failures above, or bypass with: git commit --no-verify"

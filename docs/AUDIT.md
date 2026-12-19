@@ -3,6 +3,14 @@
 **Version:** 0.1.0 · **Date:** 2026-12-19 · **Scope:** verification of the existing system only.
 No code, agent, or skill was added or changed to produce this document.
 
+> **Addendum (later the same day, post-audit):** the project was renamed **DeveloperCore → DevCore**
+> (agent `DevCore`, repo `ysf-bkr/devCore`). Changes made after this audit snapshot: `install.mjs`
+> (Node.js — OpenCode ships with Node) became the primary installer (`install.py`/`sh`/`ps1` remain
+> fallbacks); the experimental **plugin runtime adapter** (`plugins/devcore/`, typed `devcore_*`
+> tools) was added and wired into all installers; `verify.sh` grew §2b/§4h gates and the consistency
+> gate grew plugin guards. Check counts quoted below are as of the audit date (the suite now lives
+> at the repo root: `verify.sh`).
+
 ## 1. Purpose and method
 
 The goal is to **prove the current system is correct**, not to add features. Evidence comes from

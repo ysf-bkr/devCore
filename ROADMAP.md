@@ -5,7 +5,7 @@
 Direction: not "more features fast", but making the existing system **smarter, more
 trustworthy, and more automatic** — without ever breaking what already works. Every
 phase is gated by the evidence discipline the project is built on: a change is only
-done when the verification suite (`scripts/verify.sh`) and the consistency gate stay green.
+done when the verification suite (`verify.sh`, repo root) and the consistency gate stay green.
 
 ---
 
@@ -142,6 +142,10 @@ CI · Linux/Windows/macOS tests · sample project & usage scenarios · install d
 
 ## Done outside the phased plan (0.1.0 hardening)
 
+- **Node.js installer (primary path)**: `install.mjs` — pure Node ESM, zero runtime
+  dependencies; `install.py` / `sh` / `ps1` remain fallbacks; `install.bat` prefers
+  Node. `verify.sh` §1/§2b gate it; consistency guards cover it. README carries a
+  one-prompt OpenCode install flow.
 - **Deterministic install**: all installers write `.devcore/install.json` (version, source,
   timestamp, target, agents, scripts, commands, skills, models, tokeneconomizer). The orchestrator's
   "Install check" verifies it on startup; missing/incomplete installs produce an actionable error.
@@ -153,7 +157,7 @@ CI · Linux/Windows/macOS tests · sample project & usage scenarios · install d
 
 ## Ground rules (apply to every phase)
 
-1. `bash scripts/verify.sh` must stay green — it is the regression baseline.
+1. `bash verify.sh` must stay green — it is the regression baseline.
 2. No phase ships without its own regression tests for the new behavior.
 3. The evidence chain (PASS only via Tester, command locked at assign, tracker runs the
    command) is sacred — later phases may strengthen it, never bypass it.

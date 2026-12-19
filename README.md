@@ -20,17 +20,43 @@ DevCore runs on top of OpenCode and provides:
 
 ## Quick Start
 
+OpenCode ships with Node.js — the installer needs **no Python**.
+
 ```bash
 # Install in your project root (local .opencode/ + .devcore/)
-curl -sL https://raw.githubusercontent.com/ysf-bkr/devCore/main/install.py -o /tmp/dc-install.py
-python3 /tmp/dc-install.py
+curl -sL https://raw.githubusercontent.com/ysf-bkr/devCore/main/install.mjs -o /tmp/dc-install.mjs
+node /tmp/dc-install.mjs
 
 # Or install OpenCode discovery globally (~/.config/opencode/) with per-project state (.devcore/)
-python3 /tmp/dc-install.py --global
+node /tmp/dc-install.mjs --global
 
 # Initialize DevCore in your project (inside OpenCode)
 /devcore
 ```
+
+Fallbacks with identical behavior: `install.py` (Python), `install.sh` (bash),
+`install.ps1` (PowerShell).
+
+## One-Prompt Install (paste into OpenCode)
+
+Paste this prompt into OpenCode at your **project root** (or inside this repo)
+and it will install, configure, and verify DevCore for you:
+
+```text
+Install DevCore in this project. Bundle: if a DevCore repo is already available
+locally, use it; otherwise run
+`git clone --depth 1 https://github.com/ysf-bkr/devCore.git /tmp/devcore-bundle`.
+Then run `node <bundle-dir>/install.mjs` from my project root. Use the bundled
+default models unless I explicitly name others (--model Agent=provider/model).
+After the install, verify: .devcore/install.json exists and lists 7 agents and
+1 plugin, and `opencode debug agents` shows DevCore (primary) plus Backend,
+Frontend, Database, Mobile, Security, Tester (subagents). Then tell me to finish
+with `opencode service restart` and `/devcore` to initialize the project.
+Never commit or push anything.
+```
+
+The same flow works globally: pass `--global` to install discovery under
+`~/.config/opencode/` (the plugin runtime adapter stays project-local).
 
 ## Architecture
 
@@ -80,7 +106,10 @@ python3 /tmp/dc-install.py --global
 
 ## Installation
 
-The installer supports **local** (default) and **`--global`** OpenCode discovery:
+**`install.mjs` (Node.js) is the primary installer** — OpenCode ships with Node,
+so no Python is required. `install.py` / `install.sh` / `install.ps1` are
+fallbacks with identical behavior. The installer supports **local** (default)
+and **`--global`** OpenCode discovery:
 
 ```
 # OpenCode discovery (.opencode/ in project, or ~/.config/opencode/ with --global)
@@ -92,7 +121,7 @@ The installer supports **local** (default) and **`--global`** OpenCode discovery
 # DevCore engine & state (.devcore/ in project root)
 ├── database/            # SQLite schema + migrations
 ├── instructions/        # Skill auto-load instructions
-├── scripts/             # 6 deterministic engines (.mts)
+├── scripts/             # 7 deterministic engines (.mts)
 ├── templates/           # AGENTS.md template + tasks/ templates
 ├── vendor/              # Offline vendored dependencies (yaml)
 ├── install.json         # Machine-readable install record

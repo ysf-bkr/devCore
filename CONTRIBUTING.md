@@ -1,7 +1,7 @@
 # Contributing
 
 Thanks for your interest in improving DevCore. The ground rule: **don't break the working
-system** — every change keeps `scripts/verify.sh` green and adds regression gates for new behavior.
+system** — every change keeps `verify.sh` (repo root) green and adds regression gates for new behavior.
 
 ## Development setup
 
@@ -11,10 +11,11 @@ Requirements: **Node ≥ 22.6** (for `.mts` type-stripping and `node:sqlite`) an
 ```bash
 git clone https://github.com/ysf-bkr/devCore.git
 cd devCore
-bash scripts/verify.sh        # the full local suite — must be green before you start
+bash verify.sh                # the full local suite — must be green before you start
 ```
 
-`verify.sh` is the regression baseline: syntax, both installer paths, install-manifest gates,
+`verify.sh` is the regression baseline: syntax (incl. `install.mjs`), the installer paths
+(Node primary + Python/bash fallbacks), install-manifest gates, plugin runtime adapter gates (§4h),
 tracker gates, security scan gates, plan/router/scheduler/report gates, and the cross-file
 consistency gate. A pre-commit hook runs it too:
 
@@ -28,7 +29,11 @@ git config core.hooksPath scripts/git-hooks   # activate once per clone
 - `scripts/*.mts` — zero-dependency TypeScript tools (tracker, planner, router, scheduler, checks).
 - `commands/` — slash commands. `skills/` — domain skills. `instructions/` — skill auto-matching.
 - `templates/` — `AGENTS.md` + `tasks/` scaffolding copied into target projects.
-- `install.{py,sh,ps1,bat}` — installers. Keep the four in sync (the consistency gate checks this).
+- `plugins/devcore/` — V2 OpenCode plugin runtime adapter (typed `devcore_*` tools; experimental).
+- `core/` — runtime-agnostic engine code (runtime types, tracker, router, scheduler, workspace).
+- `install.{mjs,py,sh,ps1,bat}` — installers; `install.mjs` (Node.js — ships with OpenCode) is
+  primary, plain ESM so it runs on any Node. Keep them in sync (the consistency gate checks
+  mjs/py/sh/ps1).
 
 ## Conventions
 

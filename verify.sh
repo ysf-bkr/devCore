@@ -17,6 +17,7 @@ bad()  { echo "  FAIL: $1"; FAIL=$((FAIL+1)); }
 echo "== 1. Syntax =="
 python3 -m py_compile install.py 2>/dev/null && ok "install.py" || bad "install.py"
 bash -n install.sh && ok "install.sh" || bad "install.sh"
+node --check install.mjs 2>/dev/null && ok "install.mjs" || bad "install.mjs"
 # .mts sources: smoke-run them
 DEVCORE_TRACK_DB="$TMP/syntax.db" node scripts/track.mts summary >/dev/null 2>&1 && ok "track.mts" || bad "track.mts"
 node scripts/security-check.mts --stdin </dev/null >/dev/null 2>&1 && ok "security-check.mts" || bad "security-check.mts"
@@ -89,7 +90,27 @@ HOME="$TMP/fakehome" python3 "$ROOT/install.py" --global --no-tokeneconomizer --
   && [ -f ".devcore/install.json" ] && ok "global discovery + local .devcore" || bad "global install layout"
 cd "$TMP/p1"
 
+echo "== 2b. Install (node path — primary) =="
+mkdir -p "$TMP/p3" && cd "$TMP/p3"
+node "$ROOT/install.mjs" --no-tokeneconomizer --source "$ROOT" >/dev/null 2>&1 \
+  && ok "install.mjs" || bad "install.mjs"
+for f in .opencode/agents/devcore.md .opencode/plugins/devcore.ts .devcore/scripts/track.mts \
+         .opencode/commands/devcore.md .devcore/templates/AGENTS.md; do
+  [ -f "$f" ] && ok "file: $f" || bad "missing: $f"
+done
+node -e '
+const m = JSON.parse(require("fs").readFileSync(".devcore/install.json","utf8"));
+if (!Array.isArray(m.plugins) || m.plugins.length !== 1 || m.plugins[0] !== "devcore.ts") { console.error("node manifest plugins drifted"); process.exit(1); }
+' && ok "node manifest plugins valid" || bad "node manifest invalid"
+# --global: the plugin runtime adapter is local-only -> skipped with a notice
+mkdir -p "$TMP/p3g" "$TMP/fakehome2" && cd "$TMP/p3g"
+HOME="$TMP/fakehome2" node "$ROOT/install.mjs" --global --no-tokeneconomizer --source "$ROOT" >"$TMP/nodeg.log" 2>&1 \
+  && ok "install.mjs --global" || bad "install.mjs --global"
+grep -q "local-only" "$TMP/nodeg.log" && ok "global skips plugin with notice" || bad "global plugin notice missing"
+[ -f "$TMP/fakehome2/.config/opencode/agents/devcore.md" ] && [ ! -f ".opencode/plugins/devcore.ts" ] \
+  && ok "global layout + no local plugin" || bad "global layout drift"
 cd "$ROOT"
+
 echo "== 3. Install (shell fallback, no python) =="
 mkdir -p "$TMP/p2" && cd "$TMP/p2"
 FAKE=$(mktemp -d)

@@ -72,12 +72,26 @@ interface RuntimeAdapter {
 - Leverages git worktrees for isolation
 - Registers slash commands (`/devcore`, `/plan`, `/dispatch`, etc.)
 
+> **Status (v0.1.0):** the `core/runtime/opencode/` adapter directory is a placeholder. The working
+> OpenCode integration today is the discovery layer (`.opencode/` agents + commands + skills) plus
+> the experimental plugin runtime adapter below; `core/runtime/types.mts` holds the contract
+> (`RuntimeAdapter`, `ForgeAgent`) that future adapter code implements against.
+
+### Plugin Runtime Adapter (experimental)
+
+`plugins/devcore/` is a V2 OpenCode plugin exposing the tracker as typed tools
+(`devcore_assign` / `devcore_finish` / `devcore_retry` / `devcore_status`): validated arguments,
+argv-array spawn (no shell command text), role gating by calling-agent identity, caller recorded as
+evidence actor. It is **transport, not a second source of truth** — enforcement stays in `track.mts`.
+Every installer copies it to `.opencode/plugins/devcore.ts` (local mode only). Details + evidence:
+`plugins/devcore/README.md`.
+
 ### Adding a New Adapter
 
-1. Implement `RuntimeAdapter` interface
-2. Register in `core/runtime/registry.mts`
-3. Add adapter directory under `adapters/<name>/`
-4. Update installer `--runtime` flag
+1. Implement the `RuntimeAdapter` interface (`core/runtime/types.mts`)
+2. Add the adapter directory under `core/runtime/<name>/` (a programmatic registry is a roadmap
+   item; today's OpenCode wiring runs through `.opencode/` discovery + the plugin runtime adapter)
+3. Update installer `--runtime` flag
 
 ## Data Flow
 
@@ -177,21 +191,29 @@ A parallel round is valid only when:
 ## Project Structure
 
 ```
-.devcore/
-├── agents/              # 7 agent definitions (V2 format)
-├── adapters/opencode/   # OpenCode runtime adapter
-├── commands/            # 7 slash commands
-├── database/            # SQLite schema + migrations
-├── scripts/             # 6 deterministic engines (.mts)
-├── skills/              # 6 technology skills
-├── templates/           # AGENTS.md template + tasks/ templates
-├── install.json         # Machine-readable install record
-└── tracker.db           # SQLite database (WAL mode)
+.opencode/                  # OpenCode discovery (local; ~/.config/opencode with --global)
+├── agents/                 # 7 agent definitions (DevCore + 6 subagents)
+├── commands/               # 7 slash commands
+├── skills/                 # 15 technology skills
+└── plugins/                # devcore.ts — typed tracker tools (experimental, local-only)
+
+.devcore/                  # DevCore engine & state (always project-local)
+├── database/               # SQLite schema + migrations
+├── instructions/           # Skill auto-load instructions
+├── scripts/                # 7 deterministic scripts (.mts)
+├── templates/              # AGENTS.md template + tasks/ templates
+├── vendor/                 # Offline vendored dependencies (yaml)
+├── install.json            # Machine-readable install record
+└── tracker.db              # SQLite database (WAL mode)
+
+core/                      # Repo source: runtime-agnostic engine code
+├── runtime/                # RuntimeAdapter + ForgeAgent types; opencode adapter (placeholder)
+├── tracker/  router/  scheduler/  evidence/  security/  orchestrator/  workspace/
 ```
 
 ## Installation Model
 
-The installer is **project-local**: it always targets the current working directory's `.devcore/` and never asks the user for a path. It merges into the project's `opencode.json` while preserving existing settings; global config is read by the installer only. At the end it writes `.devcore/install.json` — a machine-readable record (version, source, timestamp, target, agents, scripts, commands, skills, models, runtime). The orchestrator's "Install check" reads this record on startup: a missing or incomplete install yields a clear, actionable error instead of a confusing "file not found".
+The primary installer is **`install.mjs` (Node.js — OpenCode ships with Node, no Python needed)**; `install.py` / `install.sh` / `install.ps1` are fallbacks with identical behavior. The installer is **project-local**: it always targets the current working directory's `.devcore/` and never asks the user for a path. It merges into the project's `opencode.json` while preserving existing settings; global config is read by the installer only. At the end it writes `.devcore/install.json` — a machine-readable record (version, source, timestamp, target, agents, scripts, commands, skills, plugins, models, runtime). The orchestrator's "Install check" reads this record on startup: a missing or incomplete install yields a clear, actionable error instead of a confusing "file not found".
 
 ## Security Model
 
@@ -205,5 +227,5 @@ The installer is **project-local**: it always targets the current working direct
 
 1. **New Specialist**: Add to `FORGE_AGENTS` in `core/runtime/types.mts`, create agent definition, add skill requirements
 2. **New Engine**: Add `.mts` to `scripts/`, register in `verify.sh`, update orchestrator to use it
-3. **New Runtime**: Implement `RuntimeAdapter`, register in `core/runtime/registry.mts`, add adapter directory
+3. **New Runtime**: Implement `RuntimeAdapter` (`core/runtime/types.mts`), add `core/runtime/<name>/` directory, update installer `--runtime` flag
 4. **New Skill**: Add directory under `skills/` with `SKILL.md`, reference in `instructions/skill-auto.md`

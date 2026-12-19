@@ -17,7 +17,8 @@
  *     (and the count matches the documented number).
  *  4. Commands: every commands/*.md has frontmatter with a description; the
  *     count matches the documented number.
- *  5. Legacy-agent cleanup lists are identical across the three installers.
+ *  5. Legacy-agent cleanup lists are identical across all four installers
+ *     (install.mjs primary + install.py / install.sh / install.ps1 fallbacks).
  *  6. Plugin runtime adapter: source safety markers, installer wiring
  *     (local-only), manifest key, and agent guidance preferring typed tools.
  */
@@ -54,6 +55,7 @@ const trackSet = new Set((trackSrc.match(/VALID_AGENTS = new Set\(\[([^\]]+)\]/)
   ? ok("track.mts VALID_AGENTS matches") : bad(`track.mts VALID_AGENTS drifted: [${[...trackSet].join(", ")}]`);
 
 const pySrc = read("install.py");
+const mjsSrc = read("install.mjs");
 const pySet = new Set((pySrc.match(/AGENT_FILES = \{([\s\S]*?)\}/) || [])[1]?.match(/"(\w+)"\s*:/g)?.map((s) => s.match(/"(\w+)"/)[1]) || []);
 [...ALL_AGENTS].every((a) => pySet.has(a)) && pySet.size === ALL_AGENTS.length
   ? ok("install.py AGENT_FILES matches") : bad(`install.py AGENT_FILES drifted: [${[...pySet].join(", ")}]`);
@@ -153,7 +155,7 @@ cmdFiles.length === EXPECTED_COMMANDS
 
 /* ---- 5. Legacy cleanup lists ------------------------------------------ */
 console.log("== consistency: legacy cleanup lists ==");
-for (const [name, src] of [["install.py", pySrc], ["install.sh", shSrc], ["install.ps1", ps1Src]]) {
+for (const [name, src] of [["install.mjs", mjsSrc], ["install.py", pySrc], ["install.sh", shSrc], ["install.ps1", ps1Src]]) {
   const missingLegacy = LEGACY.filter((l) => !src.includes(l));
   missingLegacy.length === 0 ? ok(`${name} lists all legacy agents`) : bad(`${name} missing legacy entries: ${missingLegacy.join(", ")}`);
 }
@@ -185,7 +187,7 @@ const guards: [string, boolean][] = [
   ["parallel rounds policy present", fc.includes("Cap the round at 2–3 tasks")],
   ["no shell chaining rule present", fc.includes("Never chain shell commands")],
   ["no question-based model/directory prompt in installers", [pySrc, shSrc, ps1Src].every(s => !s.includes("question tool"))],
-  ["install manifest written by all installers", [pySrc, shSrc, ps1Src].every(s => s.includes("install.json"))],
+  ["install manifest written by all installers", [pySrc, mjsSrc, shSrc, ps1Src].every(s => s.includes("install.json"))],
   ["startup install check present", fc.includes("Install Check") && fc.includes(".devcore/install.json")],
 ];
 for (const [label, condition] of guards) condition ? ok(label) : bad(label);
@@ -200,9 +202,9 @@ const plugGuards: [string, boolean][] = [
   ["finish gate is result-aware (orchestrator: implemented only)", plugSrc.includes('result === "implemented"') && plugSrc.includes("[...WORKERS, ...ORCHESTRATORS]")],
   ["plugin records the caller as evidence actor", plugSrc.includes("DEVCORE_ACTOR")],
   ["plugin rejects -- shaped values at the boundary", plugSrc.includes("flagShaped")],
-  ["all installers wire the plugin from plugins/devcore", [pySrc, plugSrcSh, ps1Src].every((s) => /plugins[\\/]devcore/.test(s))],
-  ["plugin is local-only in all installers", [pySrc, plugSrcSh, ps1Src].every((s) => s.includes("local-only"))],
-  ["installers record plugins in the manifest", [pySrc, plugSrcSh, ps1Src].every((s) => s.includes("plugins"))],
+  ["all installers wire the plugin from plugins/devcore", [pySrc, mjsSrc, plugSrcSh, ps1Src].every((s) => /plugins[\\/]devcore/.test(s))],
+  ["plugin is local-only in all installers", [pySrc, mjsSrc, plugSrcSh, ps1Src].every((s) => s.includes("local-only"))],
+  ["installers record plugins in the manifest", [pySrc, mjsSrc, plugSrcSh, ps1Src].every((s) => s.includes("plugins"))],
   ["orchestrator instructions prefer typed tools", fc.includes("devcore_assign") && fc.includes("devcore_finish")],
   ["tester instructions prefer typed tools", read("agents/tester.md").includes("devcore_finish")],
 ];
