@@ -117,6 +117,17 @@ validation, a threat model. Keep the OpenCode integration intact: agent definiti
 system, standardized inter-agent messaging, non-breaking install, model choice in config,
 multi-provider compatibility tests, version-compatibility checks, install/uninstall tests.
 
+**Started (experimental):** `plugins/devcore/` — V2 plugin runtime adapter: typed
+`devcore_assign/finish/retry/status` tools wrapping `track.mts` (validated arguments,
+argv-array spawn — no shell text patterns, role gating by calling-agent identity,
+`DEVCORE_ACTOR` evidence attribution). The evidence chain stays in `track.mts`
+(ground rule #3). Verified on OpenCode v2.6.4 (2026-12-19): sub-agent tool calls
+pass plugin hooks with agent identity (the `#5894` concern does not reproduce);
+E2E probe: assign ×2 → Tester finish PASS (exit 0, propagation guard held) →
+status report → role-gate denial naming a subagent-originated caller. **Not wired
+into the installers yet** (ground rule #2) — next: installer flag + regression
+gate + agent instructions preferring the typed tools. See `plugins/devcore/README.md`.
+
 ## Phase 7 — Open-source v0.2
 
 ARCHITECTURE.md · ROADMAP.md · CONTRIBUTING.md · SECURITY.md · CHANGELOG.md · GitHub Actions

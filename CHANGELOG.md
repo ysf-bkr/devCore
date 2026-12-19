@@ -6,6 +6,12 @@
 
 ## Unreleased
 
+### V2 plugin runtime adapter (experimental skeleton)
+
+- `plugins/devcore/index.ts`: typed `devcore_assign` / `devcore_finish` / `devcore_retry` / `devcore_status` tools wrapping `.devcore/scripts/track.mts` — arguments validated (JSON schema + runtime guards that reject `--`-shaped values), tracker spawned as an argv array (no shell, no interpolation), mutation tools role-gated by the calling agent identity (`context.agent`, fail-closed), caller recorded as evidence actor (`DEVCORE_ACTOR`). The evidence chain stays in `track.mts` (ground rule #3).
+- Compatibility verified on OpenCode v2.6.4 (2026-12-19): sub-agent tool calls fire plugin `execute.before`/`after` hooks with agent identity (the historical `anomalyco/opencode#5894` concern does not reproduce; the real batch-tool bypass was fixed via `#13524`). E2E probe: two `assign` records (owner recorded), Tester `finish PASS` (exit 0, evidence stored, propagation guard held), read-only `status report`, and a role-gate denial that correctly named a subagent-originated caller.
+- Not wired into the installers yet (ground rule #2: no phase ships without regression tests). Enable manually: copy to `.opencode/plugins/devcore.ts`, then `opencode service restart`. Details + evidence: `plugins/devcore/README.md`.
+
 ### Deterministic install + startup self-check
 
 - All three installers write `.opencode/install.json` (version, source, timestamp, target, agents, scripts, commands, skills, models, tokeneconomizer) — the agent's startup check reads it instead of guessing. Missing/incomplete install now produces an actionable message, never "file not found".
