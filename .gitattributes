@@ -1,0 +1,10 @@
+# GitHub Linguist language declarations.
+# The Node type-stripping sources are TypeScript; declare it explicitly so the
+# repo language bar is unambiguous (and refreshes after the .mjs -> .mts rename).
+*.mts linguist-language=TypeScript
+*.ts  linguist-language=TypeScript
+
+# Installers are real shell/PowerShell/Batch, not "JavaScript".
+*.sh  linguist-language=Shell
+*.ps1 linguist-language=PowerShell
+*.bat linguist-language=Batchfile

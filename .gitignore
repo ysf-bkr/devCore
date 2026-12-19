@@ -1,0 +1,35 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+
+# OpenCode / DevCore
+.opencode/
+.devcore/
+
+# Environment
+.env
+.env.local
+.env.production
+
+# Task files (created by DeveloperCore in-project) — root only!
+# templates/tasks/ holds the shipped templates and MUST stay tracked.
+/tasks/
+
+# Generated per-project by the installer — never commit
+opencode.json
+
+# Node / build artifacts
+node_modules/
+*.log
+
+# Editors / IDE
+.vscode/
+.idea/
+
+# Local databases
+*.db

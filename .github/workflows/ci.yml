@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    name: verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # verify.sh is a bash suite; macOS ships bash 3.2, so it is included to
+        # catch portability regressions early. Windows installers are syntax-checked
+        # only (see ROADMAP Phase 7) and are not run here.
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          # The .mts scripts use Node type-stripping, which is on by default from
+          # Node 23.6; node:sqlite needs >= 22.5. Node 24 satisfies both.
+          node-version: '24'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Run verification suite
+        run: bash scripts/verify.sh

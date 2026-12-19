@@ -1,0 +1,300 @@
+#!/usr/bin/env bash
+# DevCore local verification suite — run from the repo root:
+#   bash verify.sh
+# Mirrors the checks that would run in CI (syntax, installs, tracker gates,
+# security scan gates, cross-file consistency). No network, no GitHub Actions
+# needed.
+
+set -u
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT" || exit 1
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+PASS=0; FAIL=0
+ok()   { echo "  ok: $1"; PASS=$((PASS+1)); }
+bad()  { echo "  FAIL: $1"; FAIL=$((FAIL+1)); }
+
+echo "== 1. Syntax =="
+python3 -m py_compile install.py 2>/dev/null && ok "install.py" || bad "install.py"
+bash -n install.sh && ok "install.sh" || bad "install.sh"
+# .mts sources: smoke-run them
+DEVCORE_TRACK_DB="$TMP/syntax.db" node scripts/track.mts summary >/dev/null 2>&1 && ok "track.mts" || bad "track.mts"
+node scripts/security-check.mts --stdin </dev/null >/dev/null 2>&1 && ok "security-check.mts" || bad "security-check.mts"
+node scripts/plan-check.mts 2>&1 | grep -q "PLAN:" && ok "plan-check.mts" || bad "plan-check.mts"
+node scripts/scheduler.mts 2>&1 | grep -q "SCHEDULE:" && ok "scheduler.mts" || bad "scheduler.mts"
+node scripts/router.mts 2>&1 | grep -q "ROUTE:" && ok "router.mts" || bad "router.mts"
+node scripts/openapi-check.mts 2>&1 | grep -q "Usage:" && ok "openapi-check.mts" || bad "openapi-check.mts"
+
+# TSX cannot be parsed by Node's type stripper — validate the TUI plugin with the TS compiler API
+# (No TUI plugin in core; adapters are plain TS)
+
+echo "== 2. Install (python path) =="
+mkdir -p "$TMP/p1" && cd "$TMP/p1"
+python3 "$ROOT/install.py" --no-tokeneconomizer --source "$ROOT" >/dev/null 2>&1 \
+  && ok "install.py" || bad "install.py"
+for f in .opencode/agents/devcore.md .devcore/scripts/track.mts \
+         .devcore/scripts/security-check.mts .devcore/scripts/plan-check.mts \
+         .devcore/scripts/scheduler.mts .devcore/scripts/router.mts \
+         .devcore/scripts/openapi-check.mts \
+         .opencode/commands/devcore.md .opencode/commands/plan.md \
+         .opencode/commands/dispatch.md .opencode/commands/verify.md \
+         .opencode/commands/status.md .opencode/commands/openapi.md \
+         .opencode/commands/security-scan.md \
+         .devcore/templates/AGENTS.md .devcore/templates/tasks/TODO.md; do
+  [ -f "$f" ] && ok "file: $f" || bad "missing: $f"
+done
+# every skill dir must have SKILL.md with name+description frontmatter
+skill_count=0
+for d in .opencode/skills/*/; do
+  s="$d/SKILL.md"
+  if [ -f "$s" ] && grep -q "^name:" "$s" && grep -q "^description:" "$s"; then
+    skill_count=$((skill_count+1))
+  else
+    bad "invalid skill: $d"
+  fi
+done
+[ "$skill_count" -ge 15 ] && ok "skills: $skill_count valid" || bad "skills: only $skill_count valid (expected >= 15)"
+# opencode.json: instructions must be a RELATIVE path that resolves inside the project
+node -e '
+const d = JSON.parse(require("fs").readFileSync("opencode.json","utf8"));
+const instr = (d.instructions||[]).find(i => String(i).includes("skill-auto.md"));
+if (!instr) { console.error("no skill-auto instruction"); process.exit(1); }
+if (String(instr).startsWith("/")) { console.error("absolute path: "+instr); process.exit(1); }
+if (!require("fs").existsSync(instr)) { console.error("missing file: "+instr); process.exit(1); }
+' && ok "instructions: relative + resolves" || bad "instructions path"
+# A reinstall must back up existing agent files (e.g. hand-edited model lines).
+printf 'model: custom/model\n' > .opencode/agents/devcore.md
+python3 "$ROOT/install.py" --no-tokeneconomizer --source "$ROOT" >/dev/null 2>&1
+found=0
+for f in .devcore/.backups/*/agents/devcore.md; do
+  [ -f "$f" ] && grep -q "custom/model" "$f" && found=1
+done
+[ "$found" -eq 1 ] && ok "agent backup preserved custom model" || bad "agent backup missing custom model"
+# Install record (manifest): written by the installer, read by the agent's start-up check.
+[ -f .devcore/install.json ] && ok "install manifest written" || bad "install manifest missing"
+node -e '
+const m = JSON.parse(require("fs").readFileSync(".devcore/install.json","utf8"));
+const need = ["version","source","installed_at","target","scope","opencode_dir","runtime","agents","skills","commands","scripts","models","tokeneconomizer"];
+const miss = need.filter(k => !(k in m));
+if (miss.length) { console.error("manifest missing keys: "+miss.join(", ")); process.exit(1); }
+if (m.agents.length !== 7 || m.commands.length !== 7 || m.skills !== 15 || m.scope !== "local") { console.error("manifest counts/scope drifted"); process.exit(1); }
+' && ok "manifest fields + counts valid" || bad "manifest invalid"
+
+# Global install mode (--global)
+mkdir -p "$TMP/p_global" "$TMP/fakehome" && cd "$TMP/p_global"
+HOME="$TMP/fakehome" python3 "$ROOT/install.py" --global --no-tokeneconomizer --source "$ROOT" >/dev/null 2>&1 \
+  && ok "install.py --global" || bad "install.py --global"
+[ -f "$TMP/fakehome/.config/opencode/agents/devcore.md" ] && [ -f "$TMP/fakehome/.config/opencode/commands/devcore.md" ] \
+  && [ -f ".devcore/install.json" ] && ok "global discovery + local .devcore" || bad "global install layout"
+cd "$TMP/p1"
+
+cd "$ROOT"
+echo "== 3. Install (shell fallback, no python) =="
+mkdir -p "$TMP/p2" && cd "$TMP/p2"
+FAKE=$(mktemp -d)
+for c in node git cp rm mv mkdir ls basename dirname sed tr date mktemp cat pwd echo bash; do
+  ln -sf "$(command -v $c)" "$FAKE/$c" 2>/dev/null
+done
+PATH="$FAKE" bash "$ROOT/install.sh" --no-tokeneconomizer --source "$ROOT" >/dev/null 2>&1 \
+  && ok "install.sh (no python)" || bad "install.sh (no python)"
+for f in .opencode/agents/devcore.md .devcore/scripts/track.mts \
+         .devcore/scripts/security-check.mts .devcore/scripts/plan-check.mts \
+         .devcore/scripts/scheduler.mts .devcore/scripts/router.mts \
+         .devcore/scripts/openapi-check.mts \
+         .opencode/commands/devcore.md .opencode/commands/plan.md \
+         .opencode/commands/dispatch.md .opencode/commands/verify.md \
+         .opencode/commands/status.md .opencode/commands/openapi.md \
+         .opencode/commands/security-scan.md \
+         .devcore/templates/AGENTS.md .devcore/templates/tasks/TODO.md; do
+  [ -f "$f" ] && ok "file: $f" || bad "missing: $f"
+done
+[ -f .devcore/install.json ] && ok "install manifest written (sh)" || bad "install manifest missing (sh)"
+
+cd "$ROOT"
+echo "== 4a. Tracker gates =="
+TRACK() { DEVCORE_TRACK_DB="$TMP/trk.db" node "$ROOT/scripts/track.mts" "$@"; }
+TRACK init >/dev/null
+TRACK assign "V-1" Backend "impl" --command "npm test" >/dev/null
+TRACK assign "V-1" Tester "verify" --command "npm test" >/dev/null
+TRACK list | grep -q "1    Backend        assigned    1" && ok "attempt per (task,agent)" || bad "attempt numbering"
+TRACK finish 1 PASS 2>/dev/null; [ $? -ne 0 ] && ok "specialist PASS rejected" || bad "specialist PASS accepted"
+TRACK finish 2 PASS "true" 2>/dev/null; [ $? -ne 0 ] && ok "ad-hoc command rejected" || bad "ad-hoc command accepted"
+TRACK finish 2 FAIL 2>/dev/null; [ $? -ne 0 ] && ok "reasonless FAIL rejected" || bad "reasonless FAIL accepted"
+TRACK finish 2 PASS 2>/dev/null | grep -q "FAIL (command exited" && ok "recorded command runs -> auto FAIL" || bad "auto FAIL"
+TRACK finish 2 FAIL --note "re-fail without retry" 2>/dev/null; [ $? -ne 0 ] && ok "FAIL-on-FAIL rejected (retry required)" || bad "FAIL-on-FAIL accepted"
+TRACK finish 1 implemented "done" >/dev/null
+TRACK retry 2 >/dev/null
+TRACK show 3 | grep -q "command:    npm test" && ok "command survives retry" || bad "command lost on retry"
+TRACK assign "V-2" Backend "impl2" >/dev/null
+TRACK assign "V-2" Tester "v2" --command "echo verify-green" >/dev/null
+TRACK finish 4 implemented "done" >/dev/null
+TRACK finish 5 PASS 2>/dev/null | grep -q "exit=0" && ok "PASS with exit 0" || bad "PASS gate"
+TRACK list | grep -q "Backend        PASS" && ok "propagation to specialist" || bad "propagation"
+TRACK show 4 | grep -q "done | via Tester #5" && ok "specialist note preserved on propagation" || bad "note lost on propagation"
+# propagation must NOT reach a specialist that never reached 'implemented'
+TRACK assign "V-3" Backend "never-implemented" >/dev/null
+TRACK assign "V-3" Tester "v3" --command "echo green" >/dev/null
+out="$(TRACK finish 7 PASS 2>/dev/null)"
+echo "$out" | grep -q "not propagated" && ok "out-of-order flow surfaced to orchestrator" || bad "out-of-order flow silent"
+TRACK show 6 | grep -q "\[assigned\]" && ok "unimplemented specialist NOT propagated" || bad "unimplemented specialist got PASS"
+# attempt limit: 3 per (task_ref, agent) — a new attempt requires FAIL + retry
+TRACK assign "V-4" Backend "limit" >/dev/null
+TRACK finish 8 FAIL --note "attempt 1 failed" >/dev/null
+TRACK retry 8 >/dev/null
+TRACK finish 9 FAIL --note "attempt 2 failed" >/dev/null
+TRACK retry 9 >/dev/null
+TRACK finish 10 FAIL --note "attempt 3 failed" >/dev/null
+TRACK retry 10 2>/dev/null; [ $? -ne 0 ] && ok "4th attempt refused (attempt limit)" || bad "attempt limit bypassed"
+TRACK retry 6 2>/dev/null; [ $? -ne 0 ] && ok "retry of non-FAIL refused" || bad "retry of non-FAIL accepted"
+# Phase 5 verification-coverage report (read-only) must run and emit verdicts.
+TRACK report 2>/dev/null | grep -qE "VERIFIED|PENDING|verified ·" && ok "report command emits coverage verdicts" || bad "report command produced no verdicts"
+
+echo "== 4b. Security scan gates =="
+echo 'export const ok = () => 42;' > "$TMP/clean.ts"
+printf 'ev''al(x);\n' > "$TMP/bad.ts"
+node "$ROOT/scripts/security-check.mts" "$TMP/clean.ts" >/dev/null 2>&1 && ok "clean file -> exit 0" || bad "clean file scan"
+node "$ROOT/scripts/security-check.mts" "$TMP/bad.ts" >/dev/null 2>&1 && bad "bad file should exit 1" || ok "bad file -> exit 1"
+TRACK assign "SEC-1" Tester "sec gate" --command "node $ROOT/scripts/security-check.mts $TMP/bad.ts" >/dev/null
+TRACK finish 11 PASS 2>/dev/null | grep -q "FAIL (command exited 1)" && ok "scan gate -> auto FAIL" || bad "scan gate"
+
+echo "== 4c. Concurrency & ownership =="
+# Two sessions racing for the same (task_ref, agent): exactly one claim wins.
+(DEVCORE_TRACK_DB="$TMP/race.db" node "$ROOT/scripts/track.mts" assign "V-PAR" Backend "race-a" --owner a >"$TMP/a.log" 2>&1; echo $? >"$TMP/a.rc") &
+(DEVCORE_TRACK_DB="$TMP/race.db" node "$ROOT/scripts/track.mts" assign "V-PAR" Backend "race-b" --owner b >"$TMP/b.log" 2>&1; echo $? >"$TMP/b.rc") &
+wait
+a=$(cat "$TMP/a.rc"); b=$(cat "$TMP/b.rc")
+if { [ "$a" = 0 ] && [ "$b" != 0 ]; } || { [ "$b" = 0 ] && [ "$a" != 0 ]; }; then
+  ok "concurrent assign -> exactly one claim"
+else
+  bad "double claim accepted (or both refused)"
+fi
+win=$(grep -h "assigned:" "$TMP/a.log" "$TMP/b.log" | head -1 | sed -E 's/.*#([0-9]+).*/\1/')
+[ -n "$win" ] && DEVCORE_TRACK_DB="$TMP/race.db" node "$ROOT/scripts/track.mts" show "$win" | grep -q "owner:" && ok "claim owner recorded" || bad "owner missing"
+DEVCORE_TRACK_DB="$TMP/race.db" node "$ROOT/scripts/track.mts" show "$win" | grep -q "actor=" && ok "event actor recorded" || bad "actor missing"
+DEVCORE_TRACK_DB="$TMP/race.db" node "$ROOT/scripts/track.mts" heartbeat "$win" 2>/dev/null | grep -q "heartbeat:" && ok "heartbeat refreshes lease" || bad "heartbeat failed"
+# Dependency gate: unmet prerequisite refuses the assignment.
+TRACK assign "V-DEP-BLOCK" Tester "blocked" --depends-on "V-NEVER" 2>/dev/null
+[ $? -ne 0 ] && ok "unmet dependency blocks assign" || bad "dependency ignored"
+TRACK assign "V-DEP-READY" Tester "ready" --depends-on "V-2" --owner tester-1 >/dev/null
+TRACK next | grep -q "V-DEP-READY" && ok "next lists ready assignment" || bad "next missing ready task"
+# File ownership: two live tasks cannot claim the same target file.
+TRACK assign "V-FILE-A" Backend "a" --owner a --files "src/a.js,src/shared.js" >/dev/null
+TRACK assign "V-FILE-B" Backend "b" --owner b --files "src/b.js,src/shared.js" 2>&1 \
+  | grep -q "file ownership conflict" && ok "file conflict refused" || bad "file conflict allowed"
+TRACK assign "V-FILE-C" Backend "c" --owner c --files "src/c.js" >/dev/null \
+  && ok "disjoint files allowed" || bad "disjoint files refused"
+
+cd "$ROOT"
+echo "== 4d. Plan validator gates =="
+PLAN="$ROOT/scripts/plan-check.mts"
+mkdir -p "$TMP/plans"
+cat > "$TMP/plans/valid.md" <<'PLANEOF'
+```plan
+{"request":"demo","tasks":[{"id":"TASK-1","criteria":["a"],"specialist":"Backend","files":["src/a.ts"],"command":"t","dependsOn":[]},{"id":"TASK-2","criteria":["b"],"specialist":"Frontend","files":["src/b.ts"],"command":"t","dependsOn":["TASK-1"]}]}
+```
+PLANEOF
+node "$PLAN" "$TMP/plans/valid.md" >/dev/null 2>&1 && ok "valid plan -> exit 0" || bad "valid plan rejected"
+cat > "$TMP/plans/cycle.md" <<'PLANEOF'
+```plan
+{"request":"c","tasks":[{"id":"TASK-1","criteria":["a"],"specialist":"backend","command":"t","dependsOn":["TASK-2"]},{"id":"TASK-2","criteria":["b"],"specialist":"frontend","command":"t","dependsOn":["TASK-1"]}]}
+```
+PLANEOF
+node "$PLAN" "$TMP/plans/cycle.md" >/dev/null 2>&1 && bad "plan cycle accepted" || ok "plan cycle rejected"
+cat > "$TMP/plans/clash.md" <<'PLANEOF'
+```plan
+{"request":"c","tasks":[{"id":"TASK-1","criteria":["a"],"specialist":"backend","files":["same.ts"],"command":"t","dependsOn":[]},{"id":"TASK-2","criteria":["b"],"specialist":"frontend","files":["same.ts"],"command":"t","dependsOn":[]}]}
+```
+PLANEOF
+node "$PLAN" "$TMP/plans/clash.md" >/dev/null 2>&1 && bad "plan file clash accepted" || ok "plan file clash rejected"
+printf '# no plan block\n' > "$TMP/plans/noblock.md"
+node "$PLAN" "$TMP/plans/noblock.md" >/dev/null 2>&1 && bad "missing plan block accepted" || ok "missing plan block rejected"
+
+echo "== 4e. Scheduler gates =="
+SCHED="$ROOT/scripts/scheduler.mts"
+cat > "$TMP/plans/indep.md" <<'PLANEOF'
+```plan
+{"request":"demo","tasks":[{"id":"TASK-1","criteria":["a"],"specialist":"Backend","files":["src/a.ts"],"command":"t","dependsOn":[]},{"id":"TASK-2","criteria":["b"],"specialist":"Frontend","files":["src/b.ts"],"command":"t","dependsOn":[]},{"id":"TASK-3","criteria":["c"],"specialist":"Database","files":["src/c.ts"],"command":"t","dependsOn":[]}]}
+```
+PLANEOF
+node "$SCHED" "$TMP/plans/indep.md" --max-parallel 3 2>/dev/null | grep -q "Batch 1 (parallel): TASK-1, TASK-2, TASK-3" && ok "independent tasks batch in parallel" || bad "parallel batching failed"
+node "$SCHED" "$TMP/plans/indep.md" --max-parallel 1 >/dev/null 2>&1 && ok "scheduler exit 0" || bad "scheduler exit nonzero"
+node "$SCHED" "$TMP/plans/valid.md" --max-parallel 2 2>/dev/null | grep -q "Batch 1: TASK-1" && ok "dependent tasks topologically ordered" || bad "topological order wrong"
+node "$SCHED" "$TMP/plans/cycle.md" >/dev/null 2>&1 && bad "scheduler scheduled a cycle" || ok "scheduler rejects cycle"
+node "$SCHED" "$TMP/plans/clash.md" --max-parallel 3 2>/dev/null | grep -qE "Batch 1: TASK-1" && ok "file-clash tasks split across batches" || bad "file clash not separated"
+
+echo "== 4f. Router gates =="
+ROUTER="$ROOT/scripts/router.mts"
+cat > "$TMP/plans/route_ok.md" <<'PLANEOF'
+```plan
+{"request":"demo","tasks":[{"id":"TASK-1","criteria":["db"],"specialist":"Database","files":["apps/backend/prisma/schema.prisma"],"command":"t","dependsOn":[]},{"id":"TASK-2","criteria":["ui"],"specialist":"Frontend","files":["apps/frontend/src/App.tsx"],"command":"t","dependsOn":[]}]}
+```
+PLANEOF
+cat > "$TMP/plans/route_bad.md" <<'PLANEOF'
+```plan
+{"request":"demo","tasks":[{"id":"TASK-1","criteria":["ui"],"specialist":"Backend","files":["apps/frontend/src/App.tsx"],"command":"t","dependsOn":[]}]}
+```
+PLANEOF
+node "$ROUTER" "$TMP/plans/route_ok.md" >/dev/null 2>&1 && ok "router: matching specialists pass" || bad "router rejected matching plan"
+node "$ROUTER" "$TMP/plans/route_bad.md" --strict >/dev/null 2>&1 && bad "router --strict accepted a mismatch" || ok "router --strict rejects a mismatch"
+node "$ROUTER" "$TMP/plans/route_bad.md" 2>/dev/null | grep -qi "warn" && ok "router advisory warns on mismatch" || bad "router advisory silent on mismatch"
+
+echo "== 4g. OpenAPI engine gates =="
+# Use the installed engine from the python install test (has vendor yaml available)
+cd "$TMP/p1"
+OPENAPI=".devcore/scripts/openapi-check.mts"
+mkdir -p "$TMP/openapi"
+cat > "$TMP/openapi/valid.json" <<'SPEC'
+{"openapi":"3.1.0","info":{"title":"T","version":"1"},"paths":{"/x":{"get":{"responses":{"200":{"description":"ok"}}}}},"components":{"securitySchemes":{"bearer":{"type":"http","scheme":"bearer"}}}}
+SPEC
+cat > "$TMP/openapi/valid.yaml" <<'SPEC'
+openapi: 3.0.3
+info: {title: T, version: "1"}
+paths:
+  /x:
+    get:
+      parameters:
+        - {name: id, in: query, required: true, schema: {type: integer}}
+      responses:
+        "200": {description: ok}
+components:
+  securitySchemes: {bearer: {type: http, scheme: bearer}}
+SPEC
+cat > "$TMP/openapi/bad.yaml" <<'SPEC'
+openapi: 3.0.3
+info: {title: T}
+paths:
+  /x:
+    get:
+      responses:
+        "200": {content: {application/json: {schema: {$ref: "#/components/schemas/Missing"}}}}
+SPEC
+node "$OPENAPI" "$TMP/openapi/valid.json" >/dev/null 2>&1 \
+  && ok "openapi: JSON spec -> exit 0" || bad "openapi JSON spec rejected"
+node "$OPENAPI" "$TMP/openapi/valid.yaml" --json "$TMP/openapi/res.json" --task TASK-9 >/dev/null 2>&1 \
+  && ok "openapi: YAML spec -> exit 0" || bad "openapi YAML spec rejected"
+node "$OPENAPI" "$TMP/openapi/bad.yaml" 2>&1 | grep -q 'unresolved \$ref' \
+  && ok "openapi: broken \$ref detected" || bad "openapi broken \$ref missed"
+node "$OPENAPI" "$TMP/openapi/bad.yaml" >/dev/null 2>&1 \
+  && bad "openapi: invalid spec accepted" || ok "openapi: invalid spec -> exit 1"
+grep -q '"task": "TASK-9"' "$TMP/openapi/res.json" \
+  && ok "openapi: evidence carries TASK-ID" || bad "openapi evidence missing TASK-ID"
+grep -q 'omit required parameter' "$TMP/openapi/res.json" \
+  && ok "openapi: test scenarios generated" || bad "openapi test scenarios missing"
+printf '{"id":1}' > "$TMP/openapi/resp.json"
+node "$OPENAPI" "$TMP/openapi/valid.yaml" --response "$TMP/openapi/resp.json" --status 200 2>&1 \
+  | grep -q '\[info\] response' && ok "openapi: response validator runs" || bad "openapi response validator silent"
+# Offline: the engine must work without node_modules (vendored real yaml package)
+mkdir -p "$TMP/offline/.devcore/scripts"
+cp "$OPENAPI" "$TMP/offline/.devcore/scripts/openapi-check.mts"
+cp -R .devcore/vendor "$TMP/offline/.devcore/vendor"
+cp "$TMP/openapi/valid.yaml" "$TMP/offline/spec.yaml"
+(cd "$TMP/offline" && node .devcore/scripts/openapi-check.mts spec.yaml >/dev/null 2>&1) \
+  && ok "openapi: offline vendored yaml" || bad "openapi offline vendor failed"
+cd "$ROOT"
+
+echo "== 5. Cross-file consistency =="
+if node scripts/check-consistency.mts; then ok "cross-file consistency gate"; else bad "cross-file consistency gate"; fi
+
+echo ""
+echo "RESULT: $PASS ok, $FAIL fail"
+[ "$FAIL" -eq 0 ] || exit 1
