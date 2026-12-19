@@ -22,10 +22,11 @@
  *   exit-0 required, append-only events, atomic claims). This plugin is a thin
  *   transport — ROADMAP ground rule #3 ("the evidence chain is sacred").
  *
- * Status: skeleton. Not wired into the installers yet (ground rule #2: no phase
- * ships without regression tests). To try it manually, copy this file to
- * `.opencode/plugins/devcore.ts` in a project that has DevCore installed and
- * restart the OpenCode service. See README.md next to this file.
+ * Status: experimental. The installers copy this file to
+ * `.opencode/plugins/devcore.ts` (local mode only — `--global` skips it with a
+ * notice, because the tracker path resolves from the plugin's load location).
+ * After installing, restart the OpenCode service so the plugin is evaluated.
+ * See README.md next to this file.
  */
 import { Plugin } from "@opencode/plugin"
 import { spawnSync } from "node:child_process"
@@ -319,7 +320,7 @@ export default Plugin.define({
       editor.add({
         name: "devcore_finish",
         description:
-          "Close an assignment. PASS (Tester records only): the tracker itself runs the command recorded at assign time and stores the evidence — never supply a command here. FAIL: requires a concrete note. implemented: specialists report completion, awaiting Tester. Worker agents only. Maps to `track.mts finish`.",
+          "Close an assignment. PASS (Tester records only): the tracker itself runs the command recorded at assign time and stores the evidence — never supply a command here. FAIL: requires a concrete note. implemented: records a specialist's completion, awaiting Tester — workers, and the orchestrator (implemented only). Maps to `track.mts finish`.",
         input: {
           type: "object",
           properties: {
@@ -336,10 +337,14 @@ export default Plugin.define({
           const missing = missingTracker()
           if (missing !== null) return missing
           const agent = callerAgent(context)
-          const denied = gateDenied(agent, "devcore_finish", WORKERS)
-          if (denied !== null) return { content: `devcore_finish denied: ${denied}` }
           const parsed = validateFinish(input)
           if (!parsed.ok) return { content: `devcore_finish rejected: ${parsed.error}` }
+          // Result-aware gate: the orchestrator may record `implemented` only
+          // (specialist reports); PASS/FAIL stay with the workers.
+          const allowed =
+            parsed.value.result === "implemented" ? [...WORKERS, ...ORCHESTRATORS] : WORKERS
+          const denied = gateDenied(agent, "devcore_finish", allowed)
+          if (denied !== null) return { content: `devcore_finish denied: ${denied}` }
           const value = parsed.value
           const args = ["finish", value.id, value.result]
           if (value.result === "FAIL" || value.result === "implemented") {

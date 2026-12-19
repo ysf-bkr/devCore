@@ -116,6 +116,24 @@ done
 backup_dir "$OC/commands"
 cp -R "$BUNDLE/commands" "$OC/commands"
 
+# Plugin runtime adapter: plugins/devcore/index.ts -> .opencode/plugins/devcore.ts.
+# Local mode only — the plugin resolves .devcore/scripts/track.mts from its load
+# location (ctx.location.directory), which is the global config dir under --global.
+if [[ -f "$BUNDLE/plugins/devcore/index.ts" ]]; then
+  if [[ "$GLOBAL_INSTALL" == true ]]; then
+    echo "  note: plugin runtime adapter is local-only; skipped in global mode"
+  else
+    mkdir -p "$OC/plugins"
+    if [[ -f "$OC/plugins/devcore.ts" ]]; then
+      mkdir -p "$BACKUP_ROOT/$TS"
+      mv "$OC/plugins/devcore.ts" "$BACKUP_ROOT/$TS/devcore.ts"
+      echo "  backed up: devcore.ts -> .devcore/.backups/$TS/devcore.ts"
+    fi
+    cp "$BUNDLE/plugins/devcore/index.ts" "$OC/plugins/devcore.ts"
+    echo "  installed: .opencode/plugins/devcore.ts"
+  fi
+fi
+
 # DevCore engine & data -> .devcore/
 backup_dir "$DC/scripts"
 backup_dir "$DC/templates"
@@ -174,6 +192,7 @@ const manifest = {
   skills: lsDirs(path.join(oc, 'skills')),
   commands: lsMd(path.join(oc, 'commands')).map(f => f.replace(/\.md$/, '')),
   scripts: lsFiles(path.join(dc, 'scripts')),
+  plugins: lsFiles(path.join(oc, 'plugins')).filter((f) => f.endsWith('.ts')),
   models: {},
   tokeneconomizer: noTe !== 'true',
 };
@@ -218,6 +237,7 @@ echo "  Agents: $(ls "$OC/agents"/*.md | wc -l | tr -d ' ')"
 echo "  Skills: $(ls -d "$OC/skills"/*/ 2>/dev/null | wc -l | tr -d ' ')"
 echo "  Commands: $(ls "$OC/commands"/*.md | wc -l | tr -d ' ')"
 echo "  Scripts: $(ls "$DC/scripts" | wc -l | tr -d ' ')"
+echo "  Plugins: $(ls "$OC/plugins" 2>/dev/null | grep -c '\.ts$' || true)"
 echo
 echo "Next steps:"
 echo "  1. opencode service restart"

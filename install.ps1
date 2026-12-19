@@ -97,6 +97,23 @@ try {
         Copy-Item $cmdSrc $dst -Recurse -Force
     }
 
+    # Plugin runtime adapter: plugins\devcore\index.ts -> .opencode\plugins\devcore.ts.
+    # Local mode only — the plugin resolves .devcore\scripts\track.mts from its load
+    # location (ctx.location.directory), which is the global config dir under --global.
+    $pluginSrc = Join-Path $Bundle "plugins\devcore\index.ts"
+    if (Test-Path $pluginSrc) {
+        if ($Scope -eq "local") {
+            $plugDir = Join-Path $OC "plugins"
+            New-Item -ItemType Directory -Force -Path $plugDir | Out-Null
+            $plugDst = Join-Path $plugDir "devcore.ts"
+            if (Test-Path $plugDst) { Backup-Dir $plugDst }
+            Copy-Item $pluginSrc $plugDst -Force
+            Write-Host "  installed: .opencode\plugins\devcore.ts"
+        } else {
+            Write-Host "  note: plugin runtime adapter is local-only; skipped in global mode"
+        }
+    }
+
     # DevCore engine & data -> .devcore\
     foreach ($d in @("templates","scripts","vendor","database")) {
         if (Test-Path (Join-Path $Bundle $d)) {
@@ -133,6 +150,8 @@ try {
     $skills = (Get-ChildItem (Join-Path $OC "skills") -Directory | Measure-Object).Count
     $commands = Get-ChildItem (Join-Path $OC "commands\*.md") | ForEach-Object { $_.BaseName } | Sort-Object
     $scripts = Get-ChildItem (Join-Path $DC "scripts") -File | ForEach-Object { $_.Name } | Sort-Object
+    $pluginPath = Join-Path $OC "plugins"
+    $plugins = if (Test-Path $pluginPath) { Get-ChildItem $pluginPath -Filter *.ts | ForEach-Object { $_.Name } | Sort-Object } else { @() }
 
     $manifest = [ordered]@{
         version = $VERSION
@@ -146,6 +165,7 @@ try {
         skills = $skills
         commands = $commands
         scripts = $scripts
+        plugins = $plugins
         models = @{}
         tokeneconomizer = -not $NoTokeneconomizer
     }
@@ -186,6 +206,7 @@ console.log('  opencode.json merged (providers preserved, skill-auto added, /dev
     Write-Host "  Skills: $skills"
     Write-Host "  Commands: $($commands.Count)"
     Write-Host "  Scripts: $($scripts.Count)"
+    Write-Host "  Plugins: $($plugins.Count)"
     Write-Host "`nNext steps:"
     Write-Host "  1. opencode service restart"
     Write-Host "  2. /devcore  (to initialize the project)"

@@ -126,6 +126,25 @@ def main() -> int:
 
         replace_dir(bundle / "commands", oc / "commands", backup_root)
 
+        # Plugin runtime adapter: plugins/devcore/index.ts -> .opencode/plugins/devcore.ts.
+        # Local mode only — the plugin resolves .devcore/scripts/track.mts from its load
+        # location (ctx.location.directory), which is the global config dir under --global.
+        plugin_src = bundle / "plugins" / "devcore" / "index.ts"
+        if plugin_src.exists():
+            if args.global_install:
+                print("  note: plugin runtime adapter is local-only; skipped in global mode")
+            else:
+                plug_dir = oc / "plugins"
+                plug_dir.mkdir(parents=True, exist_ok=True)
+                plug_dst = plug_dir / "devcore.ts"
+                if plug_dst.exists():
+                    backup = backup_root / datetime.now().strftime("%Y%m%d-%H%M%S")
+                    backup.mkdir(parents=True, exist_ok=True)
+                    shutil.move(str(plug_dst), str(backup / "devcore.ts"))
+                    print(f"  backed up: devcore.ts -> .devcore/.backups/{backup.name}/devcore.ts")
+                shutil.copy2(plugin_src, plug_dst)
+                print("  installed: .opencode/plugins/devcore.ts")
+
         # DevCore engine & data -> .devcore/
         replace_dir(bundle / "templates", dc / "templates", backup_root)
         replace_dir(bundle / "scripts", dc / "scripts", backup_root)
@@ -165,6 +184,7 @@ def main() -> int:
             "skills": len([d for d in (oc / "skills").iterdir() if d.is_dir()]),
             "commands": sorted(p.stem for p in (oc / "commands").glob("*.md")),
             "scripts": sorted(p.name for p in (dc / "scripts").glob("*") if p.is_file()),
+            "plugins": sorted(p.name for p in (oc / "plugins").glob("*.ts")) if (oc / "plugins").is_dir() else [],
             "models": chosen_models,
             "tokeneconomizer": not args.no_tokeneconomizer,
         }
@@ -195,6 +215,7 @@ def main() -> int:
         print(f"  Skills: {manifest['skills']}")
         print(f"  Commands: {len(manifest['commands'])}")
         print(f"  Scripts: {len(manifest['scripts'])}")
+        print(f"  Plugins: {len(manifest['plugins'])}")
         print("\nNext steps:")
         print("  1. opencode service restart")
         print("  2. /devcore  (to initialize the project)")

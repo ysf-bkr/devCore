@@ -18,6 +18,8 @@
  *  4. Commands: every commands/*.md has frontmatter with a description; the
  *     count matches the documented number.
  *  5. Legacy-agent cleanup lists are identical across the three installers.
+ *  6. Plugin runtime adapter: source safety markers, installer wiring
+ *     (local-only), manifest key, and agent guidance preferring typed tools.
  */
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import path from "node:path";
@@ -187,6 +189,24 @@ const guards: [string, boolean][] = [
   ["startup install check present", fc.includes("Install Check") && fc.includes(".devcore/install.json")],
 ];
 for (const [label, condition] of guards) condition ? ok(label) : bad(label);
+
+console.log(`\n== consistency: plugin runtime adapter ==`);
+const plugSrc = read("plugins/devcore/index.ts");
+const plugSrcSh = shSrc;
+const plugGuards: [string, boolean][] = [
+  ["plugin declares all 4 typed tools", ["devcore_assign", "devcore_finish", "devcore_retry", "devcore_status"].every((t) => plugSrc.includes(`name: "${t}"`))],
+  ["plugin spawns the tracker without a shell", plugSrc.includes('spawnSync("node", [trackPath, ...args]') && !plugSrc.includes("shell: true")],
+  ["plugin role-gates mutations (fail-closed)", plugSrc.includes("ORCHESTRATORS") && plugSrc.includes("WORKERS") && plugSrc.includes("gateDenied")],
+  ["finish gate is result-aware (orchestrator: implemented only)", plugSrc.includes('result === "implemented"') && plugSrc.includes("[...WORKERS, ...ORCHESTRATORS]")],
+  ["plugin records the caller as evidence actor", plugSrc.includes("DEVCORE_ACTOR")],
+  ["plugin rejects -- shaped values at the boundary", plugSrc.includes("flagShaped")],
+  ["all installers wire the plugin from plugins/devcore", [pySrc, plugSrcSh, ps1Src].every((s) => /plugins[\\/]devcore/.test(s))],
+  ["plugin is local-only in all installers", [pySrc, plugSrcSh, ps1Src].every((s) => s.includes("local-only"))],
+  ["installers record plugins in the manifest", [pySrc, plugSrcSh, ps1Src].every((s) => s.includes("plugins"))],
+  ["orchestrator instructions prefer typed tools", fc.includes("devcore_assign") && fc.includes("devcore_finish")],
+  ["tester instructions prefer typed tools", read("agents/tester.md").includes("devcore_finish")],
+];
+for (const [label, condition] of plugGuards) condition ? ok(label) : bad(label);
 
 console.log(`\nCONSISTENCY RESULT: ${pass} ok, ${fail} fail`);
 process.exit(fail === 0 ? 0 : 1);

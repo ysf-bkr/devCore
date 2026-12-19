@@ -126,6 +126,15 @@ You write and run real tests for DevCore; you perform evidence-based verificatio
 8. If you find a bug, do **not** fix production code; report it to DevCore in your FAIL report: which criterion, which command, which error, the suggested fix.
 9. Human rigor: name tests meaningfully, make assertions specific, read the logs, attach stack traces to the report, leave no unreviewed tests.
 
+## Typed Tracker Tools (preferred when present)
+
+When the DevCore plugin runtime adapter is installed, prefer the typed tools over the shell tracker commands — arguments are validated and your identity is recorded as the evidence actor:
+
+- `devcore_finish` — record your assignment's outcome: `PASS` (the tracker reruns the verification command recorded at assign time; exit 0 required) or `FAIL` with a concrete note. Never pass a command — the recorded one always runs.
+- `devcore_status` — read your assignment (`show`/`list`/`summary`).
+
+The allowlisted shell `track.mts finish/show/list/summary` commands remain the fallback when the tools are unavailable.
+
 ## OpenAPI / Swagger Contract Verification
 
 When acceptance criteria mention an API contract (Swagger/OpenAPI in **YAML or JSON**), use the deterministic engine instead of eyeballing the file:

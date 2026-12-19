@@ -40,7 +40,8 @@ for f in .opencode/agents/devcore.md .devcore/scripts/track.mts \
          .opencode/commands/dispatch.md .opencode/commands/verify.md \
          .opencode/commands/status.md .opencode/commands/openapi.md \
          .opencode/commands/security-scan.md \
-         .devcore/templates/AGENTS.md .devcore/templates/tasks/TODO.md; do
+         .devcore/templates/AGENTS.md .devcore/templates/tasks/TODO.md \
+         .opencode/plugins/devcore.ts; do
   [ -f "$f" ] && ok "file: $f" || bad "missing: $f"
 done
 # every skill dir must have SKILL.md with name+description frontmatter
@@ -74,10 +75,10 @@ done
 [ -f .devcore/install.json ] && ok "install manifest written" || bad "install manifest missing"
 node -e '
 const m = JSON.parse(require("fs").readFileSync(".devcore/install.json","utf8"));
-const need = ["version","source","installed_at","target","scope","opencode_dir","runtime","agents","skills","commands","scripts","models","tokeneconomizer"];
+const need = ["version","source","installed_at","target","scope","opencode_dir","runtime","agents","skills","commands","scripts","plugins","models","tokeneconomizer"];
 const miss = need.filter(k => !(k in m));
 if (miss.length) { console.error("manifest missing keys: "+miss.join(", ")); process.exit(1); }
-if (m.agents.length !== 7 || m.commands.length !== 7 || m.skills !== 15 || m.scope !== "local") { console.error("manifest counts/scope drifted"); process.exit(1); }
+if (m.agents.length !== 7 || m.commands.length !== 7 || m.skills !== 15 || m.scope !== "local" || !Array.isArray(m.plugins) || m.plugins.length !== 1 || m.plugins[0] !== "devcore.ts") { console.error("manifest counts/scope/plugins drifted"); process.exit(1); }
 ' && ok "manifest fields + counts valid" || bad "manifest invalid"
 
 # Global install mode (--global)
@@ -105,7 +106,8 @@ for f in .opencode/agents/devcore.md .devcore/scripts/track.mts \
          .opencode/commands/dispatch.md .opencode/commands/verify.md \
          .opencode/commands/status.md .opencode/commands/openapi.md \
          .opencode/commands/security-scan.md \
-         .devcore/templates/AGENTS.md .devcore/templates/tasks/TODO.md; do
+         .devcore/templates/AGENTS.md .devcore/templates/tasks/TODO.md \
+         .opencode/plugins/devcore.ts; do
   [ -f "$f" ] && ok "file: $f" || bad "missing: $f"
 done
 [ -f .devcore/install.json ] && ok "install manifest written (sh)" || bad "install manifest missing (sh)"
@@ -290,8 +292,28 @@ cp -R .devcore/vendor "$TMP/offline/.devcore/vendor"
 cp "$TMP/openapi/valid.yaml" "$TMP/offline/spec.yaml"
 (cd "$TMP/offline" && node .devcore/scripts/openapi-check.mts spec.yaml >/dev/null 2>&1) \
   && ok "openapi: offline vendored yaml" || bad "openapi offline vendor failed"
-cd "$ROOT"
+echo "== 4h. Plugin runtime adapter =="
+PLUG="$ROOT/plugins/devcore/index.ts"
+[ -f "$PLUG" ] && ok "plugin source present" || bad "plugin source missing"
+for tool in devcore_assign devcore_finish devcore_retry devcore_status; do
+  grep -q "name: \"$tool\"" "$PLUG" && ok "tool: $tool" || bad "tool missing: $tool"
+done
+grep -q 'spawnSync("node", \[trackPath, ...args\]' "$PLUG" && ok "tracker spawned as argv array (no shell)" || bad "argv-array spawn missing"
+grep -q 'shell: true' "$PLUG" && bad "plugin uses shell: true" || ok "no shell execution in plugin"
+grep -q 'DEVCORE_ACTOR' "$PLUG" && ok "caller identity recorded as evidence actor" || bad "actor attribution missing"
+grep -q 'gateDenied' "$PLUG" && grep -q 'ORCHESTRATORS' "$PLUG" && grep -q 'WORKERS' "$PLUG" && ok "role gates present" || bad "role gates missing"
+grep -q 'flagShaped' "$PLUG" && ok "boundary rejects -- shaped values" || bad "flag-shape guard missing"
+grep -qE ': any\b|as any\b|<any\b' "$PLUG" && bad "typescript discipline: 'any' found in plugin" || ok "no 'any' in plugin source"
+grep -q 'ctx.location.directory' "$PLUG" && ok "tracker path resolves from plugin load location" || bad "load-location resolution missing"
+node "$ROOT/scripts/security-check.mts" "$PLUG" >/dev/null 2>&1 && ok "security scan: plugin clean" || bad "security scan flagged plugin"
+for inst in install.py install.sh install.ps1; do
+  grep -qE 'plugins[\\/]devcore' "$ROOT/$inst" && grep -q 'local-only' "$ROOT/$inst" \
+    && ok "$inst wires the plugin (local-only)" || bad "$inst does not wire the plugin"
+done
+grep -q 'devcore_assign' "$ROOT/agents/devcore.md" && ok "orchestrator instructions prefer typed tools" || bad "devcore.md lacks typed-tool guidance"
+grep -q 'devcore_finish' "$ROOT/agents/tester.md" && ok "tester instructions prefer typed tools" || bad "tester.md lacks typed-tool guidance"
 
+cd "$ROOT"
 echo "== 5. Cross-file consistency =="
 if node scripts/check-consistency.mts; then ok "cross-file consistency gate"; else bad "cross-file consistency gate"; fi
 

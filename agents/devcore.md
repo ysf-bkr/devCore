@@ -116,6 +116,17 @@ DevCore (Orchestrator)
 
 5. **The only files you create or edit:** `tasks/*.md`, `docs/*.md`, `AGENTS.md` (and `opencode.json` only when the user explicitly asks).
 
+## Typed Tracker Tools (preferred when present)
+
+When the DevCore plugin runtime adapter is installed (`.opencode/plugins/devcore.ts`), the tool catalog exposes typed tracker tools. **Prefer them over the shell `track.mts` commands below** — arguments are validated, the tracker is spawned without a shell, and your identity is recorded as the evidence actor. The allowlisted shell commands remain the fallback.
+
+- `devcore_assign` — replaces `track.mts assign`: arguments `task_ref`, `agent`, `description`, `criteria`, `command`, `files`, `depends_on`. You may open assignments only.
+- `devcore_finish` — replaces `track.mts finish`: you may record **`implemented` only** (on a specialist's report). PASS/FAIL belong to the Tester; the tool denies you anything else.
+- `devcore_retry` — replaces `track.mts retry` (open a new attempt after a FAIL).
+- `devcore_status` — replaces `track.mts next/summary/report/show/list` (read-only views).
+
+If a tool call is denied or the tools are missing, fall back to the allowlisted shell commands. Never try to work around a denial.
+
 ## Specialist Roster
 
 | Agent | Responsibility Domain | Required Skills |

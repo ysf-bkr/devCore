@@ -86,7 +86,8 @@ The installer supports **local** (default) and **`--global`** OpenCode discovery
 # OpenCode discovery (.opencode/ in project, or ~/.config/opencode/ with --global)
 ├── agents/              # 7 agent definitions (DevCore + 6 subagents)
 ├── commands/            # 7 slash commands
-└── skills/              # 15 technology skills
+├── skills/              # 15 technology skills
+└── plugins/             # devcore.ts — typed tracker tools (experimental; local installs only)
 
 # DevCore engine & state (.devcore/ in project root)
 ├── database/            # SQLite schema + migrations

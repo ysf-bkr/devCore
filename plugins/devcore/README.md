@@ -1,4 +1,4 @@
-# DevCore V2 Plugin Runtime Adapter (experimental skeleton)
+# DevCore V2 Plugin Runtime Adapter (experimental)
 
 Typed OpenCode plugin tools that wrap the deterministic tracker
 (`.devcore/scripts/track.mts`). The plugin is a **thin transport** — the evidence
@@ -24,7 +24,7 @@ strings from the agent's hands:
 | Tool | Maps to | Allowed callers |
 | --- | --- | --- |
 | `devcore_assign` | `track.mts assign` (locks criteria + verification command + file ownership + dependencies) | `DevCore` only |
-| `devcore_finish` | `track.mts finish` — `PASS` never accepts a command: the tracker runs the command recorded at assign time and PASSes only on exit 0 | specialists + `Tester` |
+| `devcore_finish` | `track.mts finish` — `PASS` never accepts a command: the tracker runs the command recorded at assign time and PASSes only on exit 0 | specialists + `Tester`; `DevCore` for `implemented` only (result-aware gate) |
 | `devcore_retry` | `track.mts retry` (new attempt after FAIL; max 3, then escalate) | `DevCore` only |
 | `devcore_status` | `track.mts summary/report/next/show/list` (read-only) | any agent |
 
@@ -33,17 +33,19 @@ verification command). Tool output is capped at 20 000 chars.
 
 ## Status & activation
 
-**Skeleton — not wired into the installers yet** (ground rule #2: no phase ships
-without regression tests). To try it manually in a project that has DevCore
-installed:
+**Wired into all three installers** (`install.py`, `install.sh`, `install.ps1`),
+**local mode only**: `--global` skips the plugin with a notice, because the plugin
+resolves `.devcore/scripts/track.mts` from its load location
+(`ctx.location.directory`). `verify.sh §4h` + cross-file consistency checks lock
+the wiring and the safety markers (argv-array spawn, role gates, `--`-shape
+rejection, no `any`, clean security scan). `install.json` records a `plugins` key.
 
-1. Copy `index.ts` to `<project>/.opencode/plugins/devcore.ts`.
-2. `opencode service restart` — the background service does **not** evaluate
-   plugin files added after startup (verified 2026-12-19 on v2.6.4); a restart
-   (or `opencode run --standalone`) loads them.
-3. Agents keep working through the existing shell path; the typed tools are an
-   additive enforcement surface until agent instructions/permissions are updated
-   in a later phase.
+After installing — or after manually copying `index.ts` to
+`<project>/.opencode/plugins/devcore.ts` — run `opencode service restart`: the
+background service does **not** evaluate plugin files added after startup
+(verified 2026-12-19 on v2.6.4); a restart (or `opencode run --standalone`)
+loads them. Agent instructions (DevCore, Tester) prefer the typed tools; the
+allowlisted shell commands remain the fallback.
 
 ## Compatibility evidence (OpenCode v2.6.4, 2026-12-19)
 
@@ -69,10 +71,8 @@ End-to-end skeleton probe (scratch project, real `track.mts`, free
 
 ## Limitations / next steps
 
-- Not installed by `install.py` / `install.sh` / `install.ps1` yet; no
-  `verify.sh` gate yet — wiring is the next increment (installer flag, copy to
-  `.opencode/plugins/`, regression test, agent-permission updates preferring
-  the typed tools).
+- Local-mode installs only (`--global` skips the plugin — load-location
+  resolution); global adoption would need a session-aware tracker path.
 - Tracker path resolves once from `ctx.location.directory` (project-local
   placement required).
 - `node` must be on the server's `PATH` (same requirement as `track.mts`

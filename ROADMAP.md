@@ -124,9 +124,14 @@ argv-array spawn — no shell text patterns, role gating by calling-agent identi
 (ground rule #3). Verified on OpenCode v2.6.4 (2026-12-19): sub-agent tool calls
 pass plugin hooks with agent identity (the `#5894` concern does not reproduce);
 E2E probe: assign ×2 → Tester finish PASS (exit 0, propagation guard held) →
-status report → role-gate denial naming a subagent-originated caller. **Not wired
-into the installers yet** (ground rule #2) — next: installer flag + regression
-gate + agent instructions preferring the typed tools. See `plugins/devcore/README.md`.
+status report → role-gate denial naming a subagent-originated caller.
+**Wired:** all three installers copy the plugin to `.opencode/plugins/devcore.ts`
+(local mode; `--global` skips with a notice — the plugin resolves `.devcore` from
+its load location); `verify.sh §4h` + consistency guards lock the wiring and the
+plugin's safety markers; agent instructions (DevCore, Tester) prefer the typed
+tools with the allowlisted shell as fallback; the finish gate is result-aware
+(orchestrator records `implemented` only — PASS/FAIL stay with the workers).
+See `plugins/devcore/README.md`.
 
 ## Phase 7 — Open-source v0.2
 

@@ -52,5 +52,9 @@ on preventing false completion and untrusted escalation.
   rules are ordered before narrow exceptions ("last match wins").
 - **Deterministic gates, not prompts.** The planner/router/scheduler are rule engines; the
   evidence chain is enforced in `track.mts` code, not just agent instructions.
+- **Typed plugin tools (experimental).** `plugins/devcore/` exposes `devcore_*` tools that
+  wrap the same tracker operations without shell command text (argv-array spawn, role gates
+  by calling-agent identity, caller recorded as evidence actor). Enforcement still lives in
+  `track.mts` — the plugin is transport, not a second source of truth.
 - **Installers back up before replacing** (`.devcore/.backups/`) and warn when run outside a
   recognizable project root.
