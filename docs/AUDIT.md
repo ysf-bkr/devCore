@@ -9,7 +9,9 @@ No code, agent, or skill was added or changed to produce this document.
 > fallbacks); the experimental **plugin runtime adapter** (`plugins/devcore/`, typed `devcore_*`
 > tools) was added and wired into all installers; `verify.sh` grew §2b/§4h gates and the consistency
 > gate grew plugin guards. Check counts quoted below are as of the audit date (the suite now lives
-> at the repo root: `verify.sh`).
+> at the repo root: `verify.sh`). One factual correction found on post-audit review: the install
+> record lives at `.devcore/install.json` — the `.opencode/install.json` path quoted in section 9.1
+> was an error in the audit round, not a second location.
 
 ## 1. Purpose and method
 

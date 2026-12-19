@@ -111,6 +111,23 @@ grep -q "local-only" "$TMP/nodeg.log" && ok "global skips plugin with notice" ||
   && ok "global layout + no local plugin" || bad "global layout drift"
 cd "$ROOT"
 
+echo "== 2c. Installer validation gates (runtime + --model parity) =="
+node "$ROOT/install.mjs" --runtime bogus >/dev/null 2>&1 && bad "install.mjs accepted invalid runtime" || ok "install.mjs rejects invalid runtime"
+bash "$ROOT/install.sh" --runtime bogus >/dev/null 2>&1 && bad "install.sh accepted invalid runtime" || ok "install.sh rejects invalid runtime"
+python3 "$ROOT/install.py" --runtime bogus >/dev/null 2>&1 && bad "install.py accepted invalid runtime" || ok "install.py rejects invalid runtime"
+mkdir -p "$TMP/p4m" "$TMP/p4p" "$TMP/p4s"
+(cd "$TMP/p4m" && node "$ROOT/install.mjs" --no-tokeneconomizer --source "$ROOT" --model "garbage" --model "Nobody=opencode/x") >"$TMP/p4m.log" 2>&1
+grep -q "malformed --model 'garbage'" "$TMP/p4m.log" && ok "mjs warns on malformed --model" || bad "mjs malformed --model silent"
+grep -q "unknown agent Nobody" "$TMP/p4m.log" && ok "mjs warns on unknown agent" || bad "mjs unknown agent silent"
+(cd "$TMP/p4p" && python3 "$ROOT/install.py" --no-tokeneconomizer --source "$ROOT" --model "garbage" --model "Nobody=opencode/x") >"$TMP/p4p.log" 2>&1
+grep -q "malformed --model 'garbage'" "$TMP/p4p.log" && ok "py warns on malformed --model" || bad "py malformed --model silent"
+grep -q "unknown agent Nobody" "$TMP/p4p.log" && ok "py warns on unknown agent" || bad "py unknown agent silent"
+(cd "$TMP/p4s" && bash "$ROOT/install.sh" --no-tokeneconomizer --source "$ROOT" --model "garbage" --model "Nobody=opencode/x" --model "Backend=opencode/test") >"$TMP/p4s.log" 2>&1
+grep -q "unknown agent Nobody" "$TMP/p4s.log" && ok "sh warns on unknown agent" || bad "sh unknown agent silent"
+node -e 'const m=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(!m.models||m.models.Backend!=="opencode/test"||Object.prototype.hasOwnProperty.call(m.models,"Nobody")||Object.prototype.hasOwnProperty.call(m.models,"garbage")) process.exit(1)' "$TMP/p4s/.devcore/install.json" \
+  && ok "sh manifest models recorded (valid only)" || bad "sh manifest models wrong"
+cd "$ROOT"
+
 echo "== 3. Install (shell fallback, no python) =="
 mkdir -p "$TMP/p2" && cd "$TMP/p2"
 FAKE=$(mktemp -d)
@@ -206,6 +223,12 @@ TRACK assign "V-FILE-B" Backend "b" --owner b --files "src/b.js,src/shared.js" 2
   | grep -q "file ownership conflict" && ok "file conflict refused" || bad "file conflict allowed"
 TRACK assign "V-FILE-C" Backend "c" --owner c --files "src/c.js" >/dev/null \
   && ok "disjoint files allowed" || bad "disjoint files refused"
+# Same-task_ref rows are ONE unit of work (devcore.md Phase 2: specialist + Tester share files).
+TRACK assign "V-SAME-1" Backend "same-task specialist" --files "src/same.js" >/dev/null
+TRACK assign "V-SAME-1" Tester "same-task tester" --files "src/same.js" >/dev/null \
+  && ok "same-task files shared (specialist+Tester pattern)" || bad "documented Phase-2 pattern rejected"
+TRACK assign "V-SAME-2" Backend "cross-task" --files "src/same.js" 2>&1 \
+  | grep -q "file ownership conflict" && ok "cross-task conflict still refused" || bad "cross-task conflict allowed"
 
 cd "$ROOT"
 echo "== 4d. Plan validator gates =="
@@ -326,6 +349,7 @@ grep -q 'gateDenied' "$PLUG" && grep -q 'ORCHESTRATORS' "$PLUG" && grep -q 'WORK
 grep -q 'flagShaped' "$PLUG" && ok "boundary rejects -- shaped values" || bad "flag-shape guard missing"
 grep -qE ': any\b|as any\b|<any\b' "$PLUG" && bad "typescript discipline: 'any' found in plugin" || ok "no 'any' in plugin source"
 grep -q 'ctx.location.directory' "$PLUG" && ok "tracker path resolves from plugin load location" || bad "load-location resolution missing"
+grep -q 'cwd: projectRoot' "$PLUG" && ok "plugin pins tracker cwd to project root (no shadow DB)" || bad "plugin does not pin cwd (shadow-DB risk)"
 node "$ROOT/scripts/security-check.mts" "$PLUG" >/dev/null 2>&1 && ok "security scan: plugin clean" || bad "security scan flagged plugin"
 for inst in install.py install.sh install.ps1; do
   grep -qE 'plugins[\\/]devcore' "$ROOT/$inst" && grep -q 'local-only' "$ROOT/$inst" \

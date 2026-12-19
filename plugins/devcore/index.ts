@@ -226,9 +226,15 @@ function gateDenied(agent: string | undefined, tool: string, allowed: readonly s
 }
 
 function runTracker(trackPath: string, args: readonly string[], actor: string, timeoutMs: number): TrackerRun {
+  // Pin the child cwd to the project root: track.mts resolves its DB from
+  // process.cwd() AND runs recorded verification commands in its own cwd.
+  // Without this, typed tools would write a shadow tracker.db under the
+  // OpenCode server's cwd and execute verification in the wrong directory.
+  const projectRoot = path.dirname(path.dirname(trackPath))
   const res = spawnSync("node", [trackPath, ...args], {
     encoding: "utf8",
     timeout: timeoutMs,
+    cwd: projectRoot,
     env: { ...process.env, DEVCORE_ACTOR: actor },
   })
   if (res.error !== undefined) {

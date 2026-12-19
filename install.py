@@ -166,8 +166,18 @@ def main() -> int:
         if instr_src.exists():
             shutil.copy2(instr_src, dc / "instructions" / "skill-auto.md")
 
-        # Apply model overrides
-        chosen_models = {a: s for a, s in (item.split("=", 1) for item in args.model)}
+        # Apply model overrides (malformed/unknown items are warned and skipped —
+        # parity with install.mjs / install.sh / install.ps1)
+        chosen_models: Dict[str, str] = {}
+        for item in args.model:
+            if "=" not in item:
+                print(f"WARNING: malformed --model '{item}' (expected Agent=provider/model)")
+                continue
+            agent, spec = item.split("=", 1)
+            if agent not in AGENT_FILES:
+                print(f"WARNING: unknown agent {agent}")
+                continue
+            chosen_models[agent] = spec
         if chosen_models:
             apply_models(oc / "agents", chosen_models)
 

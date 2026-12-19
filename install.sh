@@ -41,6 +41,12 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# Runtime validation — mirrors install.py choices / install.ps1 ValidateSet.
+if [[ "$RUNTIME" != "opencode" ]]; then
+  echo "ERROR: unknown runtime '$RUNTIME' (supported: opencode)" >&2
+  exit 1
+fi
+
 # Detect bundle
 BUNDLE="$BUNDLE_DIR"
 TMP_CLONE=""
@@ -173,10 +179,19 @@ for item in "${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"}"; do
 done
 
 # Machine-readable install record (via node so jq is not required)
-node - "$DC" "$OC" "$VERSION" "$PROJECT_DIR" "$SCOPE" "$RUNTIME" "$NO_TE" <<'NODE'
+MODEL_ARG_STR=""
+for item in "${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"}"; do MODEL_ARG_STR="$MODEL_ARG_STR $item"; done
+MODEL_ARG_STR="${MODEL_ARG_STR# }"
+node - "$DC" "$OC" "$VERSION" "$PROJECT_DIR" "$SCOPE" "$RUNTIME" "$NO_TE" "$MODEL_ARG_STR" <<'NODE'
 const fs = require('fs');
 const path = require('path');
-const [dc, oc, version, target, scope, runtime, noTe] = process.argv.slice(2);
+const [dc, oc, version, target, scope, runtime, noTe, modelStr] = process.argv.slice(2);
+const KNOWN_AGENTS = ["DevCore", "Backend", "Frontend", "Database", "Mobile", "Security", "Tester"];
+const models = {};
+for (const item of String(modelStr || "").split(" ").filter(Boolean)) {
+  const eq = item.indexOf("=");
+  if (eq > 0 && KNOWN_AGENTS.includes(item.slice(0, eq))) models[item.slice(0, eq)] = item.slice(eq + 1);
+}
 const lsMd = (d) => fs.existsSync(d) ? fs.readdirSync(d).filter(f => f.endsWith('.md')).sort() : [];
 const lsDirs = (d) => fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).filter(e => e.isDirectory()).length : 0;
 const lsFiles = (d) => fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).filter(e => e.isFile()).map(e => e.name).sort() : [];
@@ -193,7 +208,7 @@ const manifest = {
   commands: lsMd(path.join(oc, 'commands')).map(f => f.replace(/\.md$/, '')),
   scripts: lsFiles(path.join(dc, 'scripts')),
   plugins: lsFiles(path.join(oc, 'plugins')).filter((f) => f.endsWith('.ts')),
-  models: {},
+  models,
   tokeneconomizer: noTe !== 'true',
 };
 fs.writeFileSync(path.join(dc, 'install.json'), JSON.stringify(manifest, null, 2) + '\n');

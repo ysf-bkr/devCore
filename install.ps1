@@ -132,16 +132,23 @@ try {
         if (Test-Path $legacyPath) { Remove-Item $legacyPath -Force; Write-Host "  removed legacy: $legacy" }
     }
 
-    # Model overrides
+    # Model overrides (validation parity: malformed + unknown items are warned and skipped)
     $map = @{ DevCore="devcore.md"; Backend="backend.md"; Frontend="frontend.md"; Database="database.md"; Mobile="mobile.md"; Security="security.md"; Tester="tester.md" }
+    $models = @{}
     foreach ($item in $ModelArgs) {
         $parts = $item -split "=", 2
+        if ($parts.Count -lt 2 -or [string]::IsNullOrWhiteSpace($parts[0])) {
+            Write-Warning "malformed --model '$item' (expected Agent=provider/model)"; continue
+        }
         $agent = $parts[0]; $spec = $parts[1]
         if (-not $map.ContainsKey($agent)) { Write-Warning "unknown agent $agent"; continue }
+        $models[$agent] = $spec
+    }
+    foreach ($agent in $models.Keys) {
         $f = Join-Path $OC "agents" $map[$agent]
         if (Test-Path $f) {
-            (Get-Content $f) -replace '^model:.*', "model: $spec" | Set-Content $f -Encoding UTF8
-            Write-Host "  model set: $agent -> $spec"
+            (Get-Content $f) -replace '^model:.*', "model: $($models[$agent])" | Set-Content $f -Encoding UTF8
+            Write-Host "  model set: $agent -> $($models[$agent])"
         }
     }
 
@@ -166,7 +173,7 @@ try {
         commands = $commands
         scripts = $scripts
         plugins = $plugins
-        models = @{}
+        models = $models
         tokeneconomizer = -not $NoTokeneconomizer
     }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $DC "install.json") -Encoding UTF8

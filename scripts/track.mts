@@ -234,10 +234,14 @@ function cmdAssign([taskRef, agent, ...rest]: string[]) {
     }
     if (files) {
       const mine = files.split(",").map((s) => s.trim()).filter(Boolean);
+      // The guard targets TWO DIFFERENT live tasks claiming the same files
+      // (SECURITY.md threat model). Rows sharing this task_ref are ONE unit of
+      // work — the devcore.md Phase-2 pattern assigns the specialist AND the
+      // Tester record with the same --files, which must not self-conflict.
       const others = con.prepare(
         "SELECT task_ref, agent, owner, files FROM assignments " +
-        "WHERE status IN ('assigned','running','implemented') AND lease_until > ? AND files != ''"
-      ).all(now());
+        "WHERE status IN ('assigned','running','implemented') AND lease_until > ? AND task_ref != ? AND files != ''"
+      ).all(now(), taskRef);
       for (const r of others) {
         const clash = mine.filter((f) => r.files.split(",").map((s) => s.trim()).includes(f));
         if (clash.length) {

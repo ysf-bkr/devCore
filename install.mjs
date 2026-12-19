@@ -78,6 +78,11 @@ function parseArgs(rawArgs) {
     else if (a === "--list-models") opts.listModels = true
     else { usage(); process.exit(1) }
   }
+  // Runtime validation — mirrors install.py choices=["opencode"] / install.ps1 ValidateSet.
+  if (opts.runtime !== "opencode") {
+    console.error(`ERROR: unknown runtime '${opts.runtime}' (supported: opencode)`)
+    process.exit(1)
+  }
   return opts
 }
 
@@ -269,8 +274,11 @@ function main() {
       }
       const agent = item.slice(0, eq)
       const spec = item.slice(eq + 1)
-      const fname = AGENT_FILES[agent] ?? `${agent.toLowerCase()}.md`
-      const fpath = join(oc, "agents", fname)
+      if (!(agent in AGENT_FILES)) {
+        console.warn(`WARNING: unknown agent ${agent}`)
+        continue
+      }
+      const fpath = join(oc, "agents", AGENT_FILES[agent])
       if (existsSync(fpath)) {
         const lines = readFileSync(fpath, "utf8").split("\n")
         for (let i = 0; i < lines.length; i++) {

@@ -244,6 +244,16 @@ For each task the specialist marked `implemented`:
 - Dispatch all specialists in the round concurrently; wait for all reports before verifying.
 - If any task in a round fails verification, the round stops; failed tasks retry sequentially.
 
+## Small-Task Mode (cost threshold)
+
+If the request is a **single small task** — one specialist, one or two files, no dependencies — the full plan → route → schedule → parallel-round machinery is overkill:
+
+- Still write a minimal `tasks/PLAN.md` (one `TASK-1` with `criteria` + verification `command`) and validate it with `plan-check.mts` — the deterministic gate stays; it is cheap.
+- Skip `scheduler.mts` and Parallel-round bookkeeping; assign directly: one specialist record + one Tester record, then dispatch.
+- The evidence chain is untouched: PASS still requires the Tester record and exit 0.
+
+Never use Small-Task Mode for multi-file, multi-specialist, or dependent work — when in doubt, run the full pipeline.
+
 ## Resume & Gap Analysis (where did the project stop?)
 
 On resume, run:

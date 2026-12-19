@@ -33,4 +33,4 @@ jobs:
           python-version: '3.x'
 
       - name: Run verification suite
-        run: bash scripts/verify.sh
+        run: bash verify.sh

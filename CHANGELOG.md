@@ -6,11 +6,25 @@
 
 ## Unreleased
 
+### Bugfixes (found by the live E2E dogfood run, 2026-12-19)
+
+- **Plugin shadow-DB bug**: `devcore_*` typed tools spawned `track.mts` without pinning `cwd`; `track.mts` resolves its DB from `process.cwd()` and runs recorded verification commands in its own cwd — typed tools could write a shadow `tracker.db` under the OpenCode server's cwd and execute verification in the wrong directory (false PASS/FAIL risk). `runTracker` now pins `cwd` to the project root derived from the tracker path. Proven live by rowid evidence (typed assign reported `#1` while the canonical DB was empty); gate added in `verify.sh` §4h.
+- **File-ownership guard vs the documented Phase-2 pattern**: `agents/devcore.md` assigns the specialist AND the Tester record with the same `--files`, but the guard compared against every active record — including same-`task_ref` rows — and refused the documented pattern. The guard now exempts the same `task_ref` (one unit of work); cross-task conflicts stay refused, matching SECURITY.md's threat model ("two live tasks"). Regression gates added in `verify.sh` §4c.
+
+### Repo hygiene & dogfooding (post-review)
+
+- **CI fixed**: `.github/workflows/ci.yml` ran `bash scripts/verify.sh` — a path that does not exist (the suite lives at the repo root); every CI run since the initial commit failed. It now runs `bash verify.sh`.
+- `core/README.md`: the planned-engine tree is explicitly marked **NOT wired** (no live code imports it; the working engines are `scripts/*.mts`) with a module→counterpart map and an anti-drift rule.
+- `docs/AGENT-ROADMAP.md`: dated addendum (DeveloperCore → DevCore rename, `install.mjs`, plugin adapter) — same pattern as `AUDIT.md`.
+- `agents/devcore.md`: **Small-Task Mode** cost threshold — single small tasks skip scheduler/parallel-round machinery but keep the plan-check gate and the evidence chain.
+- Dogfooding: the repo now carries its own `AGENTS.md` (house rules adapted from the template) and `tasks/` scaffolding (local state, gitignored); the tracker is initialized.
+
 ### Node.js installer — primary path
 
 - `install.mjs`: pure Node ESM installer (zero runtime dependencies) with the same behavior as `install.py` — bundle detection, backups, legacy cleanup, model overrides, manifest (with `plugins` key), `opencode.json` merge, and local-only plugin wiring. `install.py` / `install.sh` / `install.ps1` remain fallbacks; `install.bat` now prefers Node.
 - README: quick-start switched to `node /tmp/dc-install.mjs`; new **One-Prompt Install** section — a copy-paste prompt that makes OpenCode install, configure, and verify DevCore itself (Node ships with OpenCode — no Python).
 - `verify.sh` §1 syntax-checks `install.mjs` and §2b runs it against temp projects (files + manifest + plugin present; `--global` skips the plugin with a notice); consistency guards cover `install.mjs`.
+- Installer validation parity across all four installers: malformed and unknown-agent `--model` items are warned and skipped everywhere (`install.py` previously crashed on malformed items); `install.sh` / `install.ps1` manifests now record the applied models; `--runtime` is rejected outside `opencode` in `install.mjs` / `install.sh` too (py/ps1 already validated). Gated by `verify.sh` §2c.
 
 ### V2 plugin runtime adapter (experimental skeleton)
 
@@ -22,8 +36,8 @@
 
 ### Deterministic install + startup self-check
 
-- All three installers write `.opencode/install.json` (version, source, timestamp, target, agents, scripts, commands, skills, models, tokeneconomizer) — the agent's startup check reads it instead of guessing. Missing/incomplete install now produces an actionable message, never "file not found".
-- `/install` and `/developercore` prompts no longer ask the user for a target directory or to choose models — always the current project root, bundled defaults, `--model` only on explicit request.
+- All installers (mjs/py/sh/ps1) write `.devcore/install.json` (version, source, timestamp, target, agents, scripts, commands, skills, plugins, models, tokeneconomizer) — the agent's startup check reads it instead of guessing. Missing/incomplete install now produces an actionable message, never "file not found".
+- `/install` and `/developercore` prompts no longer ask the user for a target directory or to choose models — always the current project root, bundled defaults, `--model` only on explicit request. (Those prompts were later superseded by `/devcore`; the no-prompt install policy carries over.)
 - DeveloperCore gained an "Install check" startup step; `check-consistency.mts` and `verify.sh` lock the new behaviour.
 
 ### Orchestrator discipline (delegation-only)

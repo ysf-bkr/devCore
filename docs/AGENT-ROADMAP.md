@@ -3,6 +3,13 @@
 **Version:** 0.1.0 · **Date:** 2026-12-19 · **Status:** planning document.
 No agent, skill, or code was added to produce this document.
 
+> **Addendum (later the same day, post-analysis):** the project was renamed
+> **DeveloperCore → DevCore** (agent `DevCore`, repo `ysf-bkr/devCore`). Changes after
+> this analysis: `install.mjs` (Node.js — ships with OpenCode) is the primary installer;
+> the experimental **plugin runtime adapter** (`plugins/devcore/`) exposes typed
+> `devcore_*` tracker tools; `verify.sh` grew installer/plugin/validation gates. Names
+> and counts quoted below are as of the analysis date.
+
 Evidence classes (same as `AUDIT.md`):
 - **`[V] Verified`** — observed through command output or a live session.
 - **`[I] Inferred`** — concluded from reading code/frontmatter; not runtime-tested.
