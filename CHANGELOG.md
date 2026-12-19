@@ -10,6 +10,8 @@
 
 - **Plugin shadow-DB bug**: `devcore_*` typed tools spawned `track.mts` without pinning `cwd`; `track.mts` resolves its DB from `process.cwd()` and runs recorded verification commands in its own cwd — typed tools could write a shadow `tracker.db` under the OpenCode server's cwd and execute verification in the wrong directory (false PASS/FAIL risk). `runTracker` now pins `cwd` to the project root derived from the tracker path. Proven live by rowid evidence (typed assign reported `#1` while the canonical DB was empty); gate added in `verify.sh` §4h.
 - **File-ownership guard vs the documented Phase-2 pattern**: `agents/devcore.md` assigns the specialist AND the Tester record with the same `--files`, but the guard compared against every active record — including same-`task_ref` rows — and refused the documented pattern. The guard now exempts the same `task_ref` (one unit of work); cross-task conflicts stay refused, matching SECURITY.md's threat model ("two live tasks"). Regression gates added in `verify.sh` §4c.
+- **cwd-pin off-by-one (caught by E2E-2)**: the first cwd fix walked two levels up from `track.mts`, landing in `.devcore/` — the shadow DB merely moved to `.devcore/.devcore/tracker.db`. The resolution now walks three levels to the project root; `verify.sh` §4h gates the three-level expression.
+- **Result-aware finish gate v2 (caught by E2E-2)**: the gate blocked the orchestrator from recording `FAIL` on a blocked specialist report — an action `agents/devcore.md` Phase 2 explicitly requires. `FAIL`/`implemented` are now open to workers + orchestrator; `PASS` stays with the workers (the tracker still enforces Tester-only PASS).
 
 ### Repo hygiene & dogfooding (post-review)
 

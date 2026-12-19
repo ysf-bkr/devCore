@@ -199,7 +199,7 @@ const plugGuards: [string, boolean][] = [
   ["plugin declares all 4 typed tools", ["devcore_assign", "devcore_finish", "devcore_retry", "devcore_status"].every((t) => plugSrc.includes(`name: "${t}"`))],
   ["plugin spawns the tracker without a shell", plugSrc.includes('spawnSync("node", [trackPath, ...args]') && !plugSrc.includes("shell: true")],
   ["plugin role-gates mutations (fail-closed)", plugSrc.includes("ORCHESTRATORS") && plugSrc.includes("WORKERS") && plugSrc.includes("gateDenied")],
-  ["finish gate is result-aware (orchestrator: implemented only)", plugSrc.includes('result === "implemented"') && plugSrc.includes("[...WORKERS, ...ORCHESTRATORS]")],
+  ["finish gate is result-aware (PASS stays with workers; orchestrator: implemented+FAIL)", plugSrc.includes('result === "PASS"') && plugSrc.includes("[...WORKERS, ...ORCHESTRATORS]")],
   ["plugin records the caller as evidence actor", plugSrc.includes("DEVCORE_ACTOR")],
   ["plugin rejects -- shaped values at the boundary", plugSrc.includes("flagShaped")],
   ["all installers wire the plugin from plugins/devcore", [pySrc, mjsSrc, plugSrcSh, ps1Src].every((s) => /plugins[\\/]devcore/.test(s))],

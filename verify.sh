@@ -350,6 +350,7 @@ grep -q 'flagShaped' "$PLUG" && ok "boundary rejects -- shaped values" || bad "f
 grep -qE ': any\b|as any\b|<any\b' "$PLUG" && bad "typescript discipline: 'any' found in plugin" || ok "no 'any' in plugin source"
 grep -q 'ctx.location.directory' "$PLUG" && ok "tracker path resolves from plugin load location" || bad "load-location resolution missing"
 grep -q 'cwd: projectRoot' "$PLUG" && ok "plugin pins tracker cwd to project root (no shadow DB)" || bad "plugin does not pin cwd (shadow-DB risk)"
+grep -q 'path.dirname(path.dirname(path.dirname(trackPath)))' "$PLUG" && ok "cwd resolution walks three levels to the project root" || bad "cwd resolution off-by-one (shadow-DB risk)"
 node "$ROOT/scripts/security-check.mts" "$PLUG" >/dev/null 2>&1 && ok "security scan: plugin clean" || bad "security scan flagged plugin"
 for inst in install.py install.sh install.ps1; do
   grep -qE 'plugins[\\/]devcore' "$ROOT/$inst" && grep -q 'local-only' "$ROOT/$inst" \

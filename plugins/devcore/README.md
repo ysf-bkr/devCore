@@ -24,7 +24,7 @@ strings from the agent's hands:
 | Tool | Maps to | Allowed callers |
 | --- | --- | --- |
 | `devcore_assign` | `track.mts assign` (locks criteria + verification command + file ownership + dependencies) | `DevCore` only |
-| `devcore_finish` | `track.mts finish` — `PASS` never accepts a command: the tracker runs the command recorded at assign time and PASSes only on exit 0 | specialists + `Tester`; `DevCore` for `implemented` only (result-aware gate) |
+| `devcore_finish` | `track.mts finish` — `PASS` never accepts a command: the tracker runs the command recorded at assign time and PASSes only on exit 0 | workers; the orchestrator additionally records `implemented` + `FAIL` (result-aware gate) |
 | `devcore_retry` | `track.mts retry` (new attempt after FAIL; max 3, then escalate) | `DevCore` only |
 | `devcore_status` | `track.mts summary/report/next/show/list` (read-only) | any agent |
 

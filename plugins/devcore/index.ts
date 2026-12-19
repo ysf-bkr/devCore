@@ -230,7 +230,8 @@ function runTracker(trackPath: string, args: readonly string[], actor: string, t
   // process.cwd() AND runs recorded verification commands in its own cwd.
   // Without this, typed tools would write a shadow tracker.db under the
   // OpenCode server's cwd and execute verification in the wrong directory.
-  const projectRoot = path.dirname(path.dirname(trackPath))
+  // trackPath = <projectRoot>/.devcore/scripts/track.mts — three levels up.
+  const projectRoot = path.dirname(path.dirname(path.dirname(trackPath)))
   const res = spawnSync("node", [trackPath, ...args], {
     encoding: "utf8",
     timeout: timeoutMs,
@@ -326,7 +327,7 @@ export default Plugin.define({
       editor.add({
         name: "devcore_finish",
         description:
-          "Close an assignment. PASS (Tester records only): the tracker itself runs the command recorded at assign time and stores the evidence — never supply a command here. FAIL: requires a concrete note. implemented: records a specialist's completion, awaiting Tester — workers, and the orchestrator (implemented only). Maps to `track.mts finish`.",
+          "Close an assignment. PASS (Tester records only): the tracker itself runs the command recorded at assign time and stores the evidence — never supply a command here. FAIL: requires a concrete note — the orchestrator records blocked/failed specialist reports. implemented: records a specialist's completion, awaiting Tester. Maps to `track.mts finish`.",
         input: {
           type: "object",
           properties: {
@@ -345,10 +346,12 @@ export default Plugin.define({
           const agent = callerAgent(context)
           const parsed = validateFinish(input)
           if (!parsed.ok) return { content: `devcore_finish rejected: ${parsed.error}` }
-          // Result-aware gate: the orchestrator may record `implemented` only
-          // (specialist reports); PASS/FAIL stay with the workers.
+          // Result-aware gate: PASS stays with the workers (the tracker
+          // additionally enforces PASS on Tester records only); the
+          // orchestrator may record `implemented` (specialist reports) and
+          // `FAIL` (blocked/failed reports — agents/devcore.md Phase 2).
           const allowed =
-            parsed.value.result === "implemented" ? [...WORKERS, ...ORCHESTRATORS] : WORKERS
+            parsed.value.result === "PASS" ? WORKERS : [...WORKERS, ...ORCHESTRATORS]
           const denied = gateDenied(agent, "devcore_finish", allowed)
           if (denied !== null) return { content: `devcore_finish denied: ${denied}` }
           const value = parsed.value
