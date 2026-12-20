@@ -43,6 +43,16 @@ on preventing false completion and untrusted escalation.
   not a full SAST suite: no taint analysis, no dependency audit (`npm audit` separately), no
   secret-history scanning. A clean scan does **not** mean "secure".
 - **Verification runs on one machine/session.** Independent, multi-user validation is limited.
+- **Evidence proves exit 0, not criterion coverage.** A recorded `true` or `echo ok` would PASS.
+  The evidence chain guarantees the command ran and exited 0 — whether the command actually
+  exercises the acceptance criteria rests on the Tester (a second model writes/runs real tests)
+  and on review of `tasks/PLAN.md` commands.
+- **The shell fallback bypasses the plugin role gates.** The typed `devcore_*` tools gate by
+  caller identity; the allowlisted `track.mts` shell commands do not (only DevCore and Tester
+  hold them). While the fallback exists, the orchestrator could technically record a Tester
+  PASS via shell — instructions forbid it, the plugin enforces it, the shell path does not.
+- **`files` / `depends_on` are comma-joined.** A path or task ref containing a comma cannot be
+  expressed; use paths without commas.
 - **Secrets in commands.** The tracker stores the verification command and its output as evidence;
   avoid putting secrets in commands that get recorded.
 
