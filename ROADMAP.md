@@ -131,7 +131,8 @@ status report → role-gate denial naming a subagent-originated caller.
 its load location); `verify.sh §4h` + consistency guards lock the wiring and the
 plugin's safety markers; agent instructions (DevCore, Tester) prefer the typed
 tools with the allowlisted shell as fallback; the finish gate is result-aware
-(orchestrator records `implemented` only — PASS/FAIL stay with the workers).
+(orchestrator records `implemented` + `FAIL` for specialist reports — never PASS;
+PASS stays with the workers).
 See `plugins/devcore/README.md`.
 
 ## Phase 7 — Open-source v0.2

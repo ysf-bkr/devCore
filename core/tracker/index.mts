@@ -1,8 +1,9 @@
 /**
  * DevCore Tracker — SQLite-based assignment tracker with evidence chain.
  */
-import { Database, Statement } from "bun:sqlite";
+import { Database } from "bun:sqlite";
 import type { Assignment, TaskStatus, VerificationResult, VerificationCoverage } from "../runtime/types.mts";
+import { runCommand } from "./command-runner.mts";
 import crypto from "node:crypto";
 import path from "node:path";
 
@@ -90,7 +91,6 @@ export class Tracker {
     if (!assignment) throw new Error(`Assignment ${assignmentId} not found`);
 
     // Run the verification command
-    const { runCommand } = await import("./command-runner.mts");
     const { exitCode, evidence } = runCommand(assignment.command);
 
     const status: TaskStatus = exitCode === 0 ? "verified" : "failed";

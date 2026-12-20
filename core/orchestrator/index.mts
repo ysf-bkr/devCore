@@ -1,12 +1,13 @@
 /**
  * DevCore Orchestrator — main orchestration loop.
  */
-import type { ForgeAgent, AgentRole, Task, Plan, Assignment, ScheduleResult, NextTaskResult } from "../runtime/types.mts";
+import type { ForgeAgent, AgentRole, Task, Plan, Assignment, ScheduleResult, NextTaskResult, VerificationCoverage } from "../runtime/types.mts";
 import { FORGE_AGENTS } from "../runtime/types.mts";
 import { validatePlan } from "./plan-validator.mts";
 import { routePlan } from "../router/index.mts";
 import { schedulePlan } from "../scheduler/index.mts";
 import { Tracker } from "../tracker/index.mts";
+import path from "node:path";
 
 export interface OrchestratorConfig {
   projectRoot: string;
@@ -115,6 +116,3 @@ export class Orchestrator {
   }
 }
 
-// Import path at top
-import path from "node:path";
-import type { VerificationCoverage } from "../tracker/index.mts";
