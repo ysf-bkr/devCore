@@ -54,12 +54,11 @@ Platform probe (scratch project, logged `execute.before`/`after` plugin):
 
 - Sub-agent tool calls **do** fire plugin hooks. Event fields:
   `agent, codemode, id, info, input, messageID, sessionID, tool`. The historical
-  concern (`anomalyco/opencode#5894`, Dec 2025, v1.0.182) does not reproduce:
-  thread investigation showed hooks always fired for sub-agents (the original
-  repro wrapped grep in `bash`), and the real bypass (batch tool calling
-  `tool.execute()` without `Plugin.trigger()`) was fixed by hook
-  centralization (`#13524`, closed Apr 2026). Agent identity in hook input
-  (`#15403`) is present in v2.6.4.
+  concern that sub-agents might bypass plugin enforcement does not reproduce
+  on v2.6.4: hooks fired for every sub-agent call in the probe, and agent
+  identity is present in the hook input. (Issue numbers from an earlier draft
+  of this note were unverifiable and have been removed — the live probe above
+  is the evidence.)
 - V1 plugin code does **not** run on V2 (`Plugin.define` + `ctx.*` API); this
   plugin targets V2 only.
 

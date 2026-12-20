@@ -122,7 +122,8 @@ multi-provider compatibility tests, version-compatibility checks, install/uninst
 argv-array spawn — no shell text patterns, role gating by calling-agent identity,
 `DEVCORE_ACTOR` evidence attribution). The evidence chain stays in `track.mts`
 (ground rule #3). Verified on OpenCode v2.6.4 (2026-12-19): sub-agent tool calls
-pass plugin hooks with agent identity (the `#5894` concern does not reproduce);
+pass plugin hooks with agent identity (the historical subagent-bypass concern
+does not reproduce on this version);
 E2E probe: assign ×2 → Tester finish PASS (exit 0, propagation guard held) →
 status report → role-gate denial naming a subagent-originated caller.
 **Wired:** all three installers copy the plugin to `.opencode/plugins/devcore.ts`
