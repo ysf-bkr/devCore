@@ -13,7 +13,7 @@
  * single line out by containing `security-check:ignore` (for deliberate test
  * fixtures). This is a coarse filter, not a full SAST suite (README).
  */
-import { readFileSync, statSync, readdirSync } from "node:fs";
+import { readFileSync, lstatSync, readdirSync } from "node:fs";
 import path from "node:path";
 
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", "coverage"]);
@@ -41,9 +41,11 @@ const RULES: Rule[] = [
 function collectFiles(targets: string[]): string[] {
   const out: string[] = [];
   const walk = (p: string): void => {
-    let st: { isDirectory(): boolean; isFile(): boolean; size: number } | undefined;
-    try { st = statSync(p) as { isDirectory(): boolean; isFile(): boolean; size: number }; } catch { return; }
+    let st: { isDirectory(): boolean; isFile(): boolean; isSymbolicLink(): boolean; size: number } | undefined;
+    try { st = lstatSync(p) as { isDirectory(): boolean; isFile(): boolean; isSymbolicLink(): boolean; size: number }; } catch { return; }
     if (!st) return;
+    // Never follow symlinks: a symlinked directory cycle would recurse forever.
+    if (st.isSymbolicLink()) return;
     if (st.isDirectory()) {
       if (SKIP_DIRS.has(path.basename(p))) return;
       for (const e of readdirSync(p)) walk(path.join(p, e));

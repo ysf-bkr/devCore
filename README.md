@@ -1,5 +1,7 @@
 # DevCore v0.1.0
 
+**English** | [Türkçe](README.tr.md)
+
 **Independent Orchestration & Background Management Layer** built on top of **OpenCode**.
 
 DevCore runs on top of OpenCode and provides:
@@ -119,7 +121,7 @@ and **`--global`** OpenCode discovery:
 └── plugins/             # devcore.ts — typed tracker tools (experimental; local installs only)
 
 # DevCore engine & state (.devcore/ in project root)
-├── database/            # SQLite schema + migrations
+├── database/            # Planned SQLite schema + migrations (NOT wired — see database/README.md)
 ├── instructions/        # Skill auto-load instructions
 ├── scripts/             # 7 deterministic engines (.mts)
 ├── templates/           # AGENTS.md template + tasks/ templates
@@ -128,7 +130,12 @@ and **`--global`** OpenCode discovery:
 └── tracker.db           # SQLite database (created on init)
 ```
 
-Your existing `opencode.json` is preserved — only `instructions` and `/devcore` command are added.
+Your existing `opencode.json` is preserved — the installer only adds the
+`instructions` entry, the `/devcore` command, and (in local mode) the plugin
+file under `.opencode/plugins/`. Agents, commands, and skills are OpenCode
+discovery components; no other project settings are touched. A reinstall backs
+up the previous agents/skills/commands/scripts under `.devcore/.backups/`
+before replacing them.
 
 ## Verification
 
@@ -137,7 +144,7 @@ Your existing `opencode.json` is preserved — only `instructions` and `/devcore
 bash verify.sh
 ```
 
-The suite validates: syntax, install paths, tracker gates, security scan, plan/router/scheduler gates, OpenAPI engine, and cross-file consistency.
+The suite validates: syntax, install paths, tracker gates, security scan, plan/router/scheduler gates, OpenAPI engine, plugin runtime adapter, and cross-file consistency.
 
 ## Documentation
 
@@ -146,6 +153,12 @@ The suite validates: syntax, install paths, tracker gates, security scan, plan/r
 - [CHANGELOG.md](CHANGELOG.md) — Version history
 - [ROADMAP.md](ROADMAP.md) — Phased roadmap with test-first milestones
 - [SECURITY.md](SECURITY.md) — Security model, threat model, vulnerability reporting
+- [docs/AUDIT.md](docs/AUDIT.md) — Dated audit of the verification chain (evidence classes `[V]`/`[I]`/`[N]`)
+- [docs/AGENT-ROADMAP.md](docs/AGENT-ROADMAP.md) — Agent capability roadmap with test classes
+- [plugins/devcore/README.md](plugins/devcore/README.md) — Plugin runtime adapter (typed `devcore_*` tools)
+- [core/README.md](core/README.md) — Planned runtime-agnostic engine code (NOT wired)
+- [database/README.md](database/README.md) — Planned database schema (NOT wired)
+- [README.tr.md](README.tr.md) — Türkçe benioku
 
 ## License
 

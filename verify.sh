@@ -154,8 +154,8 @@ cd "$ROOT"
 echo "== 4a. Tracker gates =="
 TRACK() { DEVCORE_TRACK_DB="$TMP/trk.db" node "$ROOT/scripts/track.mts" "$@"; }
 TRACK init >/dev/null
-TRACK assign "V-1" Backend "impl" --command "npm test" >/dev/null
-TRACK assign "V-1" Tester "verify" --command "npm test" >/dev/null
+TRACK assign "V-1" Backend "impl" --command "npm test" --files "src/v1.js" >/dev/null
+TRACK assign "V-1" Tester "verify" --command "npm test" --files "src/v1.js" >/dev/null
 TRACK list | grep -q "1    Backend        assigned    1" && ok "attempt per (task,agent)" || bad "attempt numbering"
 TRACK finish 1 PASS 2>/dev/null; [ $? -ne 0 ] && ok "specialist PASS rejected" || bad "specialist PASS accepted"
 TRACK finish 2 PASS "true" 2>/dev/null; [ $? -ne 0 ] && ok "ad-hoc command rejected" || bad "ad-hoc command accepted"
@@ -165,6 +165,7 @@ TRACK finish 2 FAIL --note "re-fail without retry" 2>/dev/null; [ $? -ne 0 ] && 
 TRACK finish 1 implemented "done" >/dev/null
 TRACK retry 2 >/dev/null
 TRACK show 3 | grep -q "command:    npm test" && ok "command survives retry" || bad "command lost on retry"
+TRACK show 3 | grep -q "files:      src/v1.js" && ok "file claim survives retry" || bad "files lost on retry"
 TRACK assign "V-2" Backend "impl2" >/dev/null
 TRACK assign "V-2" Tester "v2" --command "echo verify-green" >/dev/null
 TRACK finish 4 implemented "done" >/dev/null
@@ -188,17 +189,40 @@ TRACK retry 10 2>/dev/null; [ $? -ne 0 ] && ok "4th attempt refused (attempt lim
 TRACK retry 6 2>/dev/null; [ $? -ne 0 ] && ok "retry of non-FAIL refused" || bad "retry of non-FAIL accepted"
 # Phase 5 verification-coverage report (read-only) must run and emit verdicts.
 TRACK report 2>/dev/null | grep -qE "VERIFIED|PENDING|verified ·" && ok "report command emits coverage verdicts" || bad "report command produced no verdicts"
+# Report shows the LATEST attempt per role: a failed attempt followed by a live
+# retry must read PENDING, not stay stuck on the first record's FAILED.
+TRACK assign "V-REPT" Backend "report-latest" --files "src/rep.js" >/dev/null
+rep_id="$(TRACK list | awk '/V-REPT/{print $1; exit}')"
+TRACK finish "$rep_id" FAIL --note "first attempt failed" >/dev/null
+TRACK retry "$rep_id" >/dev/null
+TRACK report 2>/dev/null | grep "V-REPT" | grep -q "PENDING" \
+  && ok "report reflects latest attempt (retry live)" || bad "report stuck on the failed attempt"
+# Heartbeat must refuse closed records (a dead lease must not be revived).
+TRACK heartbeat 8 2>/dev/null; [ $? -ne 0 ] && ok "heartbeat refuses FAILed record" || bad "heartbeat revived a closed record"
+# A timed-out verification is labelled as a timeout (124), not a mystery failure.
+TRACK assign "V-TMO" Tester "timeout gate" --command "sleep 3" >/dev/null
+tmo_id="$(TRACK list | awk '/V-TMO/{print $1; exit}')"
+tmo_out="$(DEVCORE_CMD_TIMEOUT=1 DEVCORE_TRACK_DB="$TMP/trk.db" node "$ROOT/scripts/track.mts" finish "$tmo_id" PASS 2>/dev/null)"
+echo "$tmo_out" | grep -q "timeout after 1s" && ok "command timeout labelled (124)" || bad "timeout not labelled"
 
 echo "== 4b. Security scan gates =="
 echo 'export const ok = () => 42;' > "$TMP/clean.ts"
 printf 'ev''al(x);\n' > "$TMP/bad.ts"
 node "$ROOT/scripts/security-check.mts" "$TMP/clean.ts" >/dev/null 2>&1 && ok "clean file -> exit 0" || bad "clean file scan"
 node "$ROOT/scripts/security-check.mts" "$TMP/bad.ts" >/dev/null 2>&1 && bad "bad file should exit 1" || ok "bad file -> exit 1"
+# Symlinks are never followed (a symlink cycle must not hang the scan):
+# scanning the link must exit 0 (no findings) even though its target is bad.
+ln -sf "$TMP/bad.ts" "$TMP/bad-link.ts"
+node "$ROOT/scripts/security-check.mts" "$TMP/bad-link.ts" >/dev/null 2>&1 \
+  && ok "scan skips symlinks" || bad "scan followed a symlink"
 TRACK assign "SEC-1" Tester "sec gate" --command "node $ROOT/scripts/security-check.mts $TMP/bad.ts" >/dev/null
-TRACK finish 11 PASS 2>/dev/null | grep -q "FAIL (command exited 1)" && ok "scan gate -> auto FAIL" || bad "scan gate"
+sec_id="$(TRACK list | awk '/SEC-1/{print $1; exit}')"
+TRACK finish "$sec_id" PASS 2>/dev/null | grep -q "FAIL (command exited 1)" && ok "scan gate -> auto FAIL" || bad "scan gate"
 
 echo "== 4c. Concurrency & ownership =="
-# Two sessions racing for the same (task_ref, agent): exactly one claim wins.
+# Cold race: two sessions initialize a FRESH database and claim the same
+# (task_ref, agent) simultaneously — exactly one claim wins, and the startup
+# (busy_timeout + WAL pragma + CREATE TABLE) must not kill either process.
 (DEVCORE_TRACK_DB="$TMP/race.db" node "$ROOT/scripts/track.mts" assign "V-PAR" Backend "race-a" --owner a >"$TMP/a.log" 2>&1; echo $? >"$TMP/a.rc") &
 (DEVCORE_TRACK_DB="$TMP/race.db" node "$ROOT/scripts/track.mts" assign "V-PAR" Backend "race-b" --owner b >"$TMP/b.log" 2>&1; echo $? >"$TMP/b.rc") &
 wait
@@ -206,6 +230,7 @@ a=$(cat "$TMP/a.rc"); b=$(cat "$TMP/b.rc")
 if { [ "$a" = 0 ] && [ "$b" != 0 ]; } || { [ "$b" = 0 ] && [ "$a" != 0 ]; }; then
   ok "concurrent assign -> exactly one claim"
 else
+  echo "  (race logs: $(head -c 200 "$TMP/a.log") | $(head -c 200 "$TMP/b.log"))"
   bad "double claim accepted (or both refused)"
 fi
 win=$(grep -h "assigned:" "$TMP/a.log" "$TMP/b.log" | head -1 | sed -E 's/.*#([0-9]+).*/\1/')
@@ -267,6 +292,8 @@ node "$SCHED" "$TMP/plans/indep.md" --max-parallel 1 >/dev/null 2>&1 && ok "sche
 node "$SCHED" "$TMP/plans/valid.md" --max-parallel 2 2>/dev/null | grep -q "Batch 1: TASK-1" && ok "dependent tasks topologically ordered" || bad "topological order wrong"
 node "$SCHED" "$TMP/plans/cycle.md" >/dev/null 2>&1 && bad "scheduler scheduled a cycle" || ok "scheduler rejects cycle"
 node "$SCHED" "$TMP/plans/clash.md" --max-parallel 3 2>/dev/null | grep -qE "Batch 1: TASK-1" && ok "file-clash tasks split across batches" || bad "file clash not separated"
+# Flag-before-file argument order must also work (--max-parallel value is not a filename).
+node "$SCHED" --max-parallel 2 "$TMP/plans/indep.md" >/dev/null 2>&1 && ok "scheduler accepts flag before plan path" || bad "scheduler arg-order broken"
 
 echo "== 4f. Router gates =="
 ROUTER="$ROOT/scripts/router.mts"
@@ -318,6 +345,15 @@ node "$OPENAPI" "$TMP/openapi/valid.json" >/dev/null 2>&1 \
   && ok "openapi: JSON spec -> exit 0" || bad "openapi JSON spec rejected"
 node "$OPENAPI" "$TMP/openapi/valid.yaml" --json "$TMP/openapi/res.json" --task TASK-9 >/dev/null 2>&1 \
   && ok "openapi: YAML spec -> exit 0" || bad "openapi YAML spec rejected"
+# Flags BEFORE the spec path must not hijack the spec (values like out.json / TASK-9).
+node "$OPENAPI" --task TASK-8 --json "$TMP/openapi/res8.json" "$TMP/openapi/valid.json" >/dev/null 2>&1 \
+  && ok "openapi: flags before spec path" || bad "openapi arg-order broken"
+grep -q '"task": "TASK-8"' "$TMP/openapi/res8.json" \
+  && ok "openapi: task id binds with flags-first order" || bad "openapi flags-first lost --task"
+# A spec declaring only 200 must not be flagged as missing its happy path.
+node "$OPENAPI" --json "$TMP/openapi/res200.json" "$TMP/openapi/valid.json" >/dev/null 2>&1
+grep -q "happy-path" "$TMP/openapi/res200.json" \
+  && bad "200-only spec flagged happy-path missing" || ok "openapi: 200-only counts as happy path"
 node "$OPENAPI" "$TMP/openapi/bad.yaml" 2>&1 | grep -q 'unresolved \$ref' \
   && ok "openapi: broken \$ref detected" || bad "openapi broken \$ref missed"
 node "$OPENAPI" "$TMP/openapi/bad.yaml" >/dev/null 2>&1 \

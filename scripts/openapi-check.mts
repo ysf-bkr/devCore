@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * DevCore OpenAPI/Swagger validation engine — deterministic, no AI, no shell.
- * Reads a Swagger/OpenAPI document (JSON or YAML) and runs eight checks.
+ * Reads a Swagger/OpenAPI document (JSON or YAML) and runs eight checks
+ * (seven by default; the response check runs only with --response).
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -56,14 +57,22 @@ function generateTests(op: Record<string, unknown>, method: string, p: string): 
   }
   const body = op.requestBody as { required?: boolean } | undefined;
   if (body?.required) out.push(`${method.toUpperCase()} ${p}: empty request body -> expect 400`);
-  if (!op.responses || !("200" in (op.responses as object)) || !("201" in (op.responses as object)))
+  const responses = op.responses as Record<string, unknown> | undefined;
+  if (!responses || (!("200" in responses) && !("201" in responses)))
     out.push(`${method.toUpperCase()} ${p}: happy-path response not declared -> add 200/201`);
   return out;
 }
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
-  const specPath = argv.find((a) => !a.startsWith("--"));
+  // Resolve the spec positionally, skipping known flags AND their values —
+  // otherwise `--json out.json --task TASK-1` makes "out.json"/"TASK-1" the spec.
+  const FLAG_WITH_VALUE = new Set(["--json", "--task", "--response", "--status"]);
+  let specPath: string | undefined;
+  for (let i = 0; i < argv.length; i++) {
+    if (FLAG_WITH_VALUE.has(argv[i])) { i++; continue; }
+    if (!argv[i].startsWith("--")) { specPath = argv[i]; break; }
+  }
   if (!specPath) { console.error("Usage: openapi-check.mts <spec> [--json out.json] [--task TASK-N] [--response file.json --status code]"); process.exit(1); }
   const taskIdx = argv.indexOf("--task"), task = taskIdx !== -1 ? argv[taskIdx + 1] : undefined;
   const jsonIdx = argv.indexOf("--json"), outPath = jsonIdx !== -1 ? argv[jsonIdx + 1] : undefined;
@@ -129,7 +138,8 @@ async function main(): Promise<void> {
       tests.push(...generateTests(op, method, p));
     }
   }
-  const schemes = (doc.components as Record<string, unknown> | undefined)?.securitySchemes;
+  const components = doc.components as Record<string, unknown> | undefined;
+  const schemes = components?.securitySchemes ?? doc.securityDefinitions; // Swagger 2.0 name
   if (!schemes || Object.keys(schemes as object).length === 0)
     findings.push({ rule: "security", level: "warning", where: "$.components.securitySchemes", message: "no security schemes defined" });
 

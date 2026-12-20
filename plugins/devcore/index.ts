@@ -12,7 +12,8 @@
  *     * the tracker is spawned as an argv array (`spawnSync`, no shell, no
  *       interpolation), so nothing an agent writes can reshape tracker flags,
  *     * mutation tools are role-gated by the *calling agent identity*
- *       (`context.agent`) — assign/retry: DevCore only; finish: specialists+Tester,
+ *       (`context.agent`) — assign/retry: DevCore only; finish: workers
+ *       (specialists + Tester), plus the orchestrator for implemented/FAIL,
  *     * the caller identity is also recorded as the evidence actor
  *       (`DEVCORE_ACTOR`), so every event names the real agent.
  *

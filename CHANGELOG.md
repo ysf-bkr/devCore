@@ -6,6 +6,32 @@
 
 ## Unreleased
 
+### Full-project review fixes (2026-12-20)
+
+- **Tracker**: `retry` now carries the file claim over to the new attempt (the
+  file-ownership guard previously lost the retried task's files); `report`
+  reflects the LATEST attempt per role (a live retry no longer reads as its
+  older FAILED attempt); `heartbeat` refuses closed (PASS/FAIL) records — a
+  dead lease can no longer be revived; a timed-out verification command is
+  labelled as a timeout (rc 124) instead of a mystery failure; usage text
+  lists `heartbeat`/`next`.
+- **Engines**: `openapi-check.mts` resolves the spec positionally (flags and
+  their values before the spec no longer hijack the filename), counts a
+  declared `200` OR `201` as the happy path (was: both), and accepts Swagger
+  2.0 `securityDefinitions`; `scheduler.mts` accepts `--max-parallel` before
+  the plan path; `security-check.mts` never follows symlinks (cycle-safe).
+- **Agents**: `devcore.md` corrected — `devcore_finish` authority (orchestrator
+  records `implemented` + `FAIL`, never PASS), plan schema path, and Tester-FAIL
+  semantics (no propagation on failure).
+- **Docs**: bilingual README (README.md English + README.tr.md Türkçe);
+  `database/README.md` marks the planned SQL schema NOT wired (live schema is
+  inline in `track.mts`); SECURITY.md `.mts` name; backup path in CHANGELOG;
+  README installer side-effects + full documentation index; ARCHITECTURE
+  engine table + manifest keys; ROADMAP env-var name; Node version parity.
+- Gates: 9 new regression gates (retry-files, report-latest, heartbeat-closed,
+  timeout label, symlink skip, scheduler/openapi argument order, 200-only
+  happy path). Suite: 150 ok / 0 fail.
+
 ### Bugfixes (found by the live E2E dogfood run, 2026-12-19)
 
 - **Plugin shadow-DB bug**: `devcore_*` typed tools spawned `track.mts` without pinning `cwd`; `track.mts` resolves its DB from `process.cwd()` and runs recorded verification commands in its own cwd — typed tools could write a shadow `tracker.db` under the OpenCode server's cwd and execute verification in the wrong directory (false PASS/FAIL risk). `runTracker` now pins `cwd` to the project root derived from the tracker path. Proven live by rowid evidence (typed assign reported `#1` while the canonical DB was empty); gate added in `verify.sh` §4h.
@@ -53,7 +79,7 @@
 - Orchestrator shell hardened further: the broad `bash *` / `python3 *` / `curl *` / `powershell *` allows were replaced with narrow, documented installer commands — arbitrary file writes via shell are no longer available even during normal sessions.
 - `check-consistency.mjs` now guards all of the above (project boundary, compliance gate, no broad shell allows, tracker/edit denials across all agents).
 - Repo-root `opencode.json` now uses a relative `instructions` path (portable across machines).
-- Installers now back up existing agent files before replacement (`install.py`, `install.sh`, `install.ps1`; `install.bat` delegates to them) — custom model lines and local edits are recoverable under `.opencode/.backups/<timestamp>/agents/` instead of being silently overwritten. `verify.sh` checks this dynamically; `check-consistency.mjs` guards all three installers.
+- Installers now back up existing agent files before replacement (`install.py`, `install.sh`, `install.ps1`; `install.bat` delegates to them) — custom model lines and local edits are recoverable under `.devcore/.backups/<timestamp>/agents/` instead of being silently overwritten. `verify.sh` checks this dynamically; `check-consistency.mjs` guards all three installers.
 - All installers now warn (never block) when the target directory is the home/temp folder or has no project markers — prevents silent installs into the wrong root while still allowing a brand-new empty project.
 - Specialists can no longer edit `tasks/**` (permission deny + Forbidden rule): task records are the orchestrator's single source of truth — specialists report back in their final response instead. Guarded by the consistency gate.
 - `install.py` model fallback now filters obvious non-chat models (embedding/rerank/ASR/OCR/guard/...) before choosing a fallback, so an agent can no longer silently end up on a transcription or embedding model when its bundled default is unavailable.

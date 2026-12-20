@@ -39,7 +39,7 @@ on preventing false completion and untrusted escalation.
 
 - **Permission patterns are not a hard sandbox.** They match command text; a determined agent
   could still find a way. The append-only evidence log is the backstop — tampering leaves a trace.
-- **`security-check.mjs` is a coarse pattern filter** (SQLi/eval/secrets/XSS/weak-hash). It is
+- **`security-check.mts` is a coarse pattern filter** (SQLi/eval/secrets/XSS/weak-hash). It is
   not a full SAST suite: no taint analysis, no dependency audit (`npm audit` separately), no
   secret-history scanning. A clean scan does **not** mean "secure".
 - **Verification runs on one machine/session.** Independent, multi-user validation is limited.

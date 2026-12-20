@@ -151,6 +151,7 @@ Assignment.created
 | `scheduler.mts` | Dependency scheduler | `tasks/PLAN.md` | Parallel batches |
 | `security-check.mts` | SAST scanner | File/directory | Findings (critical→low) |
 | `openapi-check.mts` | OpenAPI validator | Spec file (YAML/JSON) | 8 checks, evidence JSON |
+| `check-consistency.mts` | Cross-file consistency gate | Repo files | 57 guards, exit 0/1 |
 
 All engines:
 - Written in TypeScript (`.mts`), run with Node.js type stripping
@@ -213,7 +214,7 @@ core/                      # Repo source: runtime-agnostic engine code
 
 ## Installation Model
 
-The primary installer is **`install.mjs` (Node.js — OpenCode ships with Node, no Python needed)**; `install.py` / `install.sh` / `install.ps1` are fallbacks with identical behavior. The installer is **project-local**: it always targets the current working directory's `.devcore/` and never asks the user for a path. It merges into the project's `opencode.json` while preserving existing settings; global config is read by the installer only. At the end it writes `.devcore/install.json` — a machine-readable record (version, source, timestamp, target, agents, scripts, commands, skills, plugins, models, runtime). The orchestrator's "Install check" reads this record on startup: a missing or incomplete install yields a clear, actionable error instead of a confusing "file not found".
+The primary installer is **`install.mjs` (Node.js — OpenCode ships with Node, no Python needed)**; `install.py` / `install.sh` / `install.ps1` are fallbacks with identical behavior. The installer is **project-local**: it always targets the current working directory's `.devcore/` and never asks the user for a path. It merges into the project's `opencode.json` while preserving existing settings; global config is read by the installer only. At the end it writes `.devcore/install.json` — a machine-readable record with the keys `version`, `source`, `installed_at`, `target`, `scope`, `opencode_dir`, `runtime`, `agents`, `skills`, `commands`, `scripts`, `plugins`, `models`, `tokeneconomizer`. The orchestrator's "Install check" reads this record on startup: a missing or incomplete install yields a clear, actionable error instead of a confusing "file not found".
 
 ## Security Model
 

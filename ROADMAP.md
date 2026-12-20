@@ -75,7 +75,7 @@ Principle: **a rule engine, not an AI agent** — deterministic, testable, zero 
 **Built (v1):**
 - `scripts/scheduler.mts` — reads `tasks/PLAN.md` and computes execution batches: topological
   order (a task runs only after its `dependsOn`), at most `--max-parallel N` per batch
-  (default 3 / `DEVELOPERCORE_MAX_PARALLEL`), and no two same-`file` tasks in one batch.
+  (default 3 / `DEVCORE_MAX_PARALLEL`), and no two same-`file` tasks in one batch.
   Cycles / unmet dependencies are reported, never scheduled. Exit 0 = schedulable.
 - Orchestrator: a "schedule" step (validate → schedule → run each batch as a Parallel round)
   + `scheduler.mts` shell permission.
@@ -147,7 +147,8 @@ CI · Linux/Windows/macOS tests · sample project & usage scenarios · install d
   Node. `verify.sh` §1/§2b gate it; consistency guards cover it. README carries a
   one-prompt OpenCode install flow.
 - **Deterministic install**: all installers write `.devcore/install.json` (version, source,
-  timestamp, target, agents, scripts, commands, skills, models, tokeneconomizer). The orchestrator's
+  installed_at, target, scope, opencode_dir, runtime, agents, scripts, commands, skills,
+  plugins, models, tokeneconomizer). The orchestrator's
   "Install check" verifies it on startup; missing/incomplete installs produce an actionable error.
   `/install` asks neither a directory nor a model choice — always cwd, bundled defaults.
 - **Priority-A runtime evidence** (see `docs/AUDIT.md`): specialist scope (I-1), `finish` ownership

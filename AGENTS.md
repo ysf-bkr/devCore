@@ -2,7 +2,7 @@
 
 **Stack**: TypeScript (`.mts`, zero runtime dependencies, Node type-stripping) / Bash / Python installer fallbacks
 **Package Manager**: none by design (zero runtime dependencies — Node built-ins only)
-**Test Runner**: `bash verify.sh` — the full local suite (137+ gates)
+**Test Runner**: `bash verify.sh` — the full local suite (150 gates)
 **Lint/Typecheck**: no separate linter; `verify.sh` §1 syntax gates + §5 consistency gate
 
 ## Directory Structure

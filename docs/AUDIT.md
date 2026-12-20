@@ -104,7 +104,7 @@ output*, not *the agent said it finished*. This is enforced in `track.mts` code.
 | README describes the current system accurately | `[I]` | Read and cross-checked against code; not a machine-verified equivalence. |
 | Agent definitions match documentation | `[V]` | Consistency gate checks roster names across agents, tracker, installers and README. |
 | Installation instructions current | `[V]` | Fresh-project install followed the documented flags and succeeded. |
-| Known limitations stated openly | `[V]` | README "Honest limitations" + `SECURITY.md` list coarse-scan, Windows, single-machine, pattern-permission limits. |
+| Known limitations stated openly | `[V]` | `SECURITY.md` ("Known limitations") lists coarse-scan, Windows, single-machine, pattern-permission limits. (The audit round cited a README "Honest limitations" section that no longer exists — limitations moved to SECURITY.md; corrected on post-audit review.) |
 | **Assumptions separated from real findings in AUDIT/ROADMAP** | **`[V]` after this revision** | This document labels every check `[V]`/`[I]`/`[N]`; section 9 separates verified findings from inferred assumptions. `AGENT-ROADMAP.md` does the same. |
 
 ## 9. Findings — separated by evidence class

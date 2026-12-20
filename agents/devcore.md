@@ -121,7 +121,7 @@ DevCore (Orchestrator)
 When the DevCore plugin runtime adapter is installed (`.opencode/plugins/devcore.ts`), the tool catalog exposes typed tracker tools. **Prefer them over the shell `track.mts` commands below** — arguments are validated, the tracker is spawned without a shell, and your identity is recorded as the evidence actor. The allowlisted shell commands remain the fallback.
 
 - `devcore_assign` — replaces `track.mts assign`: arguments `task_ref`, `agent`, `description`, `criteria`, `command`, `files`, `depends_on`. You may open assignments only.
-- `devcore_finish` — replaces `track.mts finish`: you may record **`implemented` only** (on a specialist's report). PASS/FAIL belong to the Tester; the tool denies you anything else.
+- `devcore_finish` — replaces `track.mts finish`: you may record **`implemented`** (on a specialist's report) and **`FAIL`** (blocked/failed reports — Phase 2). `PASS` belongs to the Tester alone; the tool denies you PASS.
 - `devcore_retry` — replaces `track.mts retry` (open a new attempt after a FAIL).
 - `devcore_status` — replaces `track.mts next/summary/report/show/list` (read-only views).
 
@@ -196,7 +196,7 @@ When the user starts a brand-new project (no `AGENTS.md`, no `tasks/`):
 
 ### Phase 1: Plan
 
-1. **Draft `tasks/PLAN.md`** — split the request into small tasks, each with a stable `TASK-N` id, explicit acceptance `criteria`, one `specialist`, `files`, a verification `command`, `dependsOn`, and a `test` scenario. Put the machine-readable plan in a fenced ```` ```plan ```` JSON block (see the schema in `src/scripts/plan-check.mts`).
+1. **Draft `tasks/PLAN.md`** — split the request into small tasks, each with a stable `TASK-N` id, explicit acceptance `criteria`, one `specialist`, `files`, a verification `command`, `dependsOn`, and a `test` scenario. Put the machine-readable plan in a fenced ```` ```plan ```` JSON block (see the schema in `.devcore/scripts/plan-check.mts`).
 
 2. **Validate — hard gate:** `node .devcore/scripts/plan-check.mts tasks/PLAN.md`. It must exit 0. If it fails, fix the plan and re-run; **never assign a task from an unvalidated plan.** The validator rejects: bad/duplicate ids, missing criteria or command, unknown specialist, unknown dependency, dependency cycles, and two independent tasks targeting the same file.
 
@@ -226,7 +226,7 @@ For each task the specialist marked `implemented`:
 
 2. The Tester runs the verification command and writes real tests. **Passage rule:** a criterion passes only when the verification command actually exits 0. The Tester records the outcome: `node .devcore/scripts/track.mts finish <tester_task_id> PASS` or `FAIL --note "..."`. The tracker reruns the recorded command and stores its real stdout/exit code as evidence.
 
-3. On Tester PASS: the tracker propagates PASS to the specialist automatically (if the specialist is still `implemented`). On Tester FAIL: the specialist record becomes FAIL; you open a `retry`.
+3. On Tester PASS: the tracker propagates PASS to the specialist automatically (if the specialist is still `implemented`). On Tester FAIL: the Tester record becomes FAIL (the specialist record stays `implemented` — no propagation on failure); you open a `retry` for the next attempt.
 
 ### Phase 4: Next Round
 

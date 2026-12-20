@@ -37,7 +37,14 @@ function asStringArray(v: unknown): string[] {
 
 function main(): void {
   const argv = process.argv.slice(2);
-  const file = argv.find((a) => !a.startsWith("--")) ?? "tasks/PLAN.md";
+  // Resolve the plan positionally, skipping --max-parallel AND its value —
+  // otherwise `--max-parallel 2 plan.md` tries to read a file named "2".
+  let file: string | undefined;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--max-parallel") { i++; continue; }
+    if (!argv[i].startsWith("--")) { file = argv[i]; break; }
+  }
+  file = file ?? "tasks/PLAN.md";
 
   let maxParallel = parseInt(process.env.DEVCORE_MAX_PARALLEL || "3", 10);
   const mpIdx = argv.indexOf("--max-parallel");

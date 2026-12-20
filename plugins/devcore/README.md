@@ -77,6 +77,6 @@ End-to-end skeleton probe (scratch project, real `track.mts`, free
 - Tracker path resolves once from `ctx.location.directory` (project-local
   placement required).
 - `node` must be on the server's `PATH` (same requirement as `track.mts`
-  itself: Node ≥ 22.5, `node:sqlite`).
+  itself: Node ≥ 22.6, `node:sqlite`).
 - Worktree isolation per subagent (ROADMAP phase 4 / `core/workspace`) is
   intentionally out of scope here.

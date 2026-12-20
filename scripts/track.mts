@@ -96,8 +96,11 @@ const now = (): string => new Date().toISOString();
 function db(): SqliteConnection {
   mkdirSync(path.dirname(DB), { recursive: true });
   const con = new DatabaseSync(DB) as unknown as SqliteConnection;
-  con.exec("PRAGMA journal_mode=WAL");
+  // busy_timeout FIRST: the WAL pragma itself takes a write lock, so two
+  // sessions initializing a fresh database concurrently would otherwise die
+  // with SQLITE_BUSY before the timeout exists.
   con.exec("PRAGMA busy_timeout=5000");
+  con.exec("PRAGMA journal_mode=WAL");
   con.exec(`CREATE TABLE IF NOT EXISTS assignments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     task_ref TEXT NOT NULL,
@@ -167,18 +170,30 @@ function nextAttempt(con: SqliteConnection, taskRef: string, agent: string): num
 }
 
 function runCommand(cmd: string): { rc: number; evidence: string } {
-  let rc, out;
+  let rc: number | null | undefined, out = "";
+  let errCode = "";
   try {
     const res = spawnSync(cmd, { shell: true, timeout: CMD_TIMEOUT * 1000, encoding: "utf8" });
     rc = res.status; // null on timeout or spawn error — normalized below
     out = (res.stdout || "") + (res.stderr || "") || (res.error ? String(res.error) : "");
+    errCode = res.error instanceof Error && "code" in res.error ? String((res.error as { code?: unknown }).code) : "";
   } catch (e) {
     rc = null; out = String(e);
   }
   if (rc === null || rc === undefined) {
-    // 124 is the conventional timeout exit code; keep the evidence explicit.
-    rc = 124;
-    out = out && !/timed? ?out/i.test(out) ? out : `(timeout after ${CMD_TIMEOUT}s)`;
+    // Label a timed-out command as 124; a spawn failure (no shell, no binary)
+    // keeps bash conventions (127 not found / 126 not executable) so the FAIL
+    // evidence is not mislabelled as a timeout.
+    if (errCode === "ETIMEDOUT") {
+      rc = 124; out = `(timeout after ${CMD_TIMEOUT}s)`;
+    } else if (errCode === "ENOENT") {
+      rc = 127; out = `command not found: ${cmd}`;
+    } else if (errCode === "EACCES") {
+      rc = 126; out = `command not executable: ${cmd}`;
+    } else {
+      rc = 124;
+      out = out && !/timed? ?out/i.test(out) ? out : `(no exit code; timeout after ${CMD_TIMEOUT}s)`;
+    }
   }
   let evidence = `$ ${cmd}\nexit=${rc}\n${(out || "").trim()}`;
   if (evidence.length > EVIDENCE_MAX) evidence = evidence.slice(0, EVIDENCE_MAX) + "\n(truncated)";
@@ -429,12 +444,15 @@ function cmdRetry([id]: string[]) {
       "Stop and escalate to the user with the collected failure evidence.");
   }
   const t = now();
+  // Carry the file claim over: a retried attempt keeps the same target files,
+  // so the file-ownership guard must keep protecting them (otherwise a second
+  // task could claim the same files while the retry is live).
   const info = con.prepare(
     "INSERT INTO assignments(task_ref, agent, description, status, criteria, command, " +
-    "attempt, created_at, updated_at, owner, lease_until, depends_on) " +
-    "VALUES (?,?,?,'assigned',?,?,?,?,?,?,?,?)"
+    "attempt, created_at, updated_at, owner, lease_until, depends_on, files) " +
+    "VALUES (?,?,?,'assigned',?,?,?,?,?,?,?,?,?)"
   ).run(row.task_ref, row.agent, row.description, row.criteria, row.command, attempt, t, t,
-    ACTOR, leaseDeadline(), row.depends_on);
+    ACTOR, leaseDeadline(), row.depends_on, row.files);
   con.prepare("INSERT INTO events(task_id, from_status, to_status, note, created_at, actor) VALUES (?,?,?,?,?,?)")
     .run(Number(info.lastInsertRowid), "", "assigned", `attempt ${attempt} (retry of #${row.id})`, t, ACTOR);
   console.log(`retry: #${row.id} -> new attempt ${attempt} (#${info.lastInsertRowid})`);
@@ -471,9 +489,16 @@ function cmdShow([id]: string[], asJson: boolean) {
 function cmdHeartbeat([id]: string[]) {
   const con = db();
   const row = getTask(con, id);
+  // Only live assignments hold leases; heartbeating a closed (PASS/FAIL)
+  // record would silently revive an expired claim for a finished task.
+  if (row.status === "PASS" || row.status === "FAIL") {
+    fail(`ERROR: cannot heartbeat #${row.id} — the record is closed ('${row.status}'); ` +
+      "leases only apply to live assignments.");
+  }
+  const until = leaseDeadline();
   con.prepare("UPDATE assignments SET lease_until=?, updated_at=? WHERE id=?")
-    .run(leaseDeadline(), now(), row.id);
-  console.log(`heartbeat: #${row.id} lease until ${leaseDeadline()}`);
+    .run(until, now(), row.id);
+  console.log(`heartbeat: #${row.id} lease until ${until}`);
 }
 
 function cmdNext(args: string[]) {
@@ -544,8 +569,10 @@ function cmdReport() {
   console.log("TASK REF               SPECIALIST   TESTER      EVID  VERDICT");
   let verified = 0, pending = 0, failed = 0, flagged = 0;
   for (const [ref, recs] of byRef) {
-    const specialist = recs.find((r) => r.agent !== "Tester");
-    const tester = recs.find((r) => r.agent === "Tester");
+    // Latest record per role: a FAILed attempt followed by a live retry must
+    // report the retry's state (PENDING), not stay stuck on the old FAILED.
+    const specialist = [...recs].reverse().find((r) => r.agent !== "Tester");
+    const tester = [...recs].reverse().find((r) => r.agent === "Tester");
     const spec = specialist ? specialist.status : "-";
     const test = tester ? tester.status : "-";
     const hasEvidence = recs.some((r) => r.evidence.trim() !== "");
@@ -581,10 +608,11 @@ function main() {
     case "summary": cmdSummary(); break;
     case "report": cmdReport(); break;
     default:
-      fail(`Usage: track.mts {init|assign|start|finish|retry|show|list|summary|report} ...\n` +
+      fail(`Usage: track.mts {init|assign|start|finish|retry|heartbeat|next|show|list|summary|report} ...\n` +
         "  assign <task_ref> <Agent> <description...> [--criteria c] [--command cmd]\n" +
-        "  finish <id> PASS [command] | finish <id> FAIL --note reason | finish <id> implemented [note]\n" +
-        "  retry <id> | show <id> [--json] | list [--agent A] [--status S] [--json] | summary | report");
+        "  finish <id> PASS | finish <id> FAIL --note reason | finish <id> implemented [note]\n" +
+        "  retry <id> | heartbeat <id> | next [--agent A] | show <id> [--json]\n" +
+        "  list [--agent A] [--status S] [--json] | summary | report");
   }
 }
 main();
