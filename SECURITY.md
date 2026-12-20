@@ -49,7 +49,11 @@ on preventing false completion and untrusted escalation.
 ## Security design notes
 
 - **Least privilege by default.** Each agent gets only the permissions its role needs; broad
-  rules are ordered before narrow exceptions ("last match wins").
+  rules are ordered before narrow exceptions ("last match wins"). One deliberate exception:
+  the **Security agent holds an `edit: **/*` allow** — it is the only role that may need to
+  patch a vulnerability in any file, and where that file lives cannot be known in advance.
+  This is a break-glass grant, not an oversight; every other specialist is scoped to its
+  domain tree (e.g. `apps/backend/**`, `apps/mobile/**`) plus test globs.
 - **Deterministic gates, not prompts.** The planner/router/scheduler are rule engines; the
   evidence chain is enforced in `track.mts` code, not just agent instructions.
 - **Typed plugin tools (experimental).** `plugins/devcore/` exposes `devcore_*` tools that

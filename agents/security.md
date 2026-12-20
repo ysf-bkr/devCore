@@ -20,6 +20,9 @@ permissions:
   - action: edit
     resource: "*"
     effect: deny
+  # Break-glass grant (deliberate, see SECURITY.md "Security design notes"):
+  # a vulnerability may live in any file — Security is the only role allowed
+  # to patch production code anywhere. .devcore/** / .opencode/** stay denied.
   - action: edit
     resource: "**/*"
     effect: allow
